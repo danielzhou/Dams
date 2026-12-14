@@ -1,0 +1,30 @@
+
+# Harness local files
+/.env
+/.env.local
+/logs/
+**/__pycache__/
+*.pyc
+/.claude/settings.local.json
+
+# Local workspace, private inputs and credentials
+.DS_Store
+.idea/
+.vscode/
+/brief.md
+/notes/
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db*
+*.log
+*.har
+*.dump
+*.bak
+node_modules/
+dist/
+coverage/

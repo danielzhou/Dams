@@ -1,0 +1,24 @@
+{
+  // version 固定为 1
+  "version": 1,
+  // mode：new=新项目（业务代码在 code_dir，通常 src）；existing=存量项目（保留原布局，code_dir 常用 "."）
+  // code_dir：仓库内相对路径
+  "project": {"mode": "existing", "code_dir": "src"},
+  // 每个检查的入口。command：参数数组 / "auto"（按语言文件自动识别）/ null（未配置，不算通过）
+  // cwd："@code" 表示代码目录，或仓库内相对路径；timeout_seconds：1..3600
+  // 分类：测试类（代码本身的自动化检查）= test（单测/基线/回归）、lint、build、benchmark、integration
+  //       部署后验证类（测试环境运行态检查，按 solution.md 适用）= smoke（单接口冒烟）、e2e（端到端）
+  "checks": {
+    "preflight": {"command": null, "cwd": ".", "timeout_seconds": 60},
+    "build": {"command": null, "cwd": "@code", "timeout_seconds": 300},
+    "lint": {"command": "auto", "cwd": "@code", "timeout_seconds": 300},
+    "test": {"command": "auto", "cwd": "@code", "timeout_seconds": 300},
+    "integration": {"command": null, "cwd": ".", "timeout_seconds": 300},
+    "e2e": {"command": null, "cwd": ".", "timeout_seconds": 300},
+    "smoke": {"command": null, "cwd": ".", "timeout_seconds": 120},
+    "benchmark": {"command": null, "cwd": "@code", "timeout_seconds": 300}
+  },
+  // channel：none=关闭；feishu=飞书（webhook_env 指向的环境变量，真实值不入库）；
+  // 新增渠道时在此扩展 channel 并同步实现 scripts/lib/notify.py 的投递
+  "notification": {"channel": "none", "webhook_env": "FEISHU_WEBHOOK_URL"}
+}

@@ -1,0 +1,4 @@
+# Build and test outputs in the application workspace
+/bin/
+/coverage.out
+*.test
