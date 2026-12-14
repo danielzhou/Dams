@@ -24,11 +24,11 @@ PY
     go tool cover -func="$report.cover" | tail -1 | awk '{print; if ($NF+0 < 60) exit 1}'
     cd web; npm run test ;;
   integration)
-    export VITE_API_ORIGIN=http://127.0.0.1:8080
+    export VITE_API_ORIGIN=http://127.0.0.1:18080
     export DAMS_EVIDENCE="$(mktemp -d "$PROJECT_ROOT/logs/browser-XXXXXX")"
     export DAMS_TEST_BINARY="$PROJECT_ROOT/logs/dams-fixture"
     echo "浏览器证据 $DAMS_EVIDENCE"
     go test -c -o "$DAMS_TEST_BINARY" .
-    cd web; npm run build; node browser.mjs ;;
+    cd web; npm run build -- --outDir "$DAMS_EVIDENCE/dist"; node browser.mjs ;;
   *) exit 3 ;;
 esac

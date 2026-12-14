@@ -197,7 +197,9 @@ export function App() {
       setPhase("ready");
     } catch (e) {
       if (!ctrl.signal.aborted) {
-        setPhase("error");
+        // 恢复失败不表示用户同意替换现有记录。回到首页走完整的新建确认。
+        setPhase("home");
+        setActive(undefined);
         setMessages([]);
         setText(saved.messages[0]?.text ?? "");
         setErr(errorText(e));
@@ -210,7 +212,8 @@ export function App() {
     const value = (override ?? text).trim();
     if (locking.current || !value || !canStart) return;
     if (
-      value.length + messages.reduce((n, m) => n + m.text.length, 0) > 4000 ||
+      [...value].length + messages.reduce((n, m) => n + [...m.text].length, 0) >
+        4000 ||
       messages.length >= 9
     ) {
       setErr("描述过长，请精简到 4000 字以内。");

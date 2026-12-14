@@ -35,6 +35,10 @@ func (f *fixture) generate(ctx context.Context, c modelCall) (answer, int, error
 		return answer{Kind: "scope", Limitation: "这里不能发起真实支付", Proposal: "展示不扣款的本地页面"}, 600, nil
 	case text == "timeout":
 		return answer{}, -1, fault("MODEL_TIMEOUT")
+	case text == "invisible":
+		a.HTML = "<main><button>不可见</button></main>"
+		a.CSS = "main {opacity:0}"
+		a.JS = ""
 	case text == "broken":
 		a.JS = "missingFunction()"
 	case text == "policy":
@@ -77,7 +81,12 @@ func TestLocalStudio(t *testing.T) {
 	}
 	defer l.db.Close()
 	q, _ := qwen("llm-localtest")
-	cfg := config{Origin: "http://127.0.0.1:4173", KeyOrigin: "http://127.0.0.1:8081", Secret: random(32), Release: "local-test", PlatformKey: random(32), Models: []model{deepseek(), q}, Demo: true}
+	web, api, keys, dist := "127.0.0.1:4173", "127.0.0.1:8080", "127.0.0.1:8081", "web/dist"
+	if os.Getenv("DAMS_BROWSER_TEST") == "1" {
+		web, api, keys = "127.0.0.1:14173", "127.0.0.1:18080", "127.0.0.1:18081"
+		dist = filepath.Join(os.Getenv("DAMS_EVIDENCE"), "dist")
+	}
+	cfg := config{Origin: "http://" + web, KeyOrigin: "http://" + keys, Secret: random(32), Release: "local-test", PlatformKey: random(32), Models: []model{deepseek(), q}, Demo: true}
 	s := newServer(cfg, l, &fixture{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -93,7 +102,7 @@ func TestLocalStudio(t *testing.T) {
 	}()
 
 	errs := make(chan error, 3)
-	for addr, handler := range map[string]http.Handler{"127.0.0.1:8080": s.api(), "127.0.0.1:8081": s.keys(), "127.0.0.1:4173": http.FileServer(http.Dir("web/dist"))} {
+	for addr, handler := range map[string]http.Handler{api: s.api(), keys: s.keys(), web: http.FileServer(http.Dir(dist))} {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			t.Fatal(err)

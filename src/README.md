@@ -32,7 +32,7 @@ bash scripts/verify.sh --check build
 bash scripts/verify.sh --check integration
 ~~~
 
-集成检查独占上述三个端口，先停止本地服务。默认尝试 macOS 已安装的 Chrome，其他平台设置 CHROME_BIN 为现有 Chromium 可执行文件路径。证据在 logs/verify-*、logs/browser-*。联合检查分别执行 Go 竞态测试和 Web 单测，任一端缺失或未达到 60% 语句覆盖率即不通过。浏览器检查使用独立本地模型，接口测试使用模拟传输，均不应访问真实模型。
+集成检查独立使用 14173、18080、18081 与临时构建目录，不需要停止本地试用服务。默认尝试 macOS 已安装的 Chrome，其他平台设置 CHROME_BIN 为现有 Chromium 可执行文件路径。证据在 logs/verify-*、logs/browser-*。联合检查分别执行 Go 竞态测试和 Web 单测，任一端缺失或未达到 60% 语句覆盖率即不通过。浏览器检查使用独立本地模型，接口测试使用模拟传输，均不应访问真实模型。
 
 ## 模块与状态
 
@@ -43,6 +43,6 @@ bash scripts/verify.sh --check integration
 
 ## 后续人工部署前提
 
-部署规则见 [方案 `11](../docs/features/generate-preview/solution.md) 和 [闸门](../docs/features/generate-preview/gate-review.md)。当前脚本是待现场审查的操作入口，开发阶段不执行。Lighthouse 需 Linux、Go 与 CGO、独立持久目录、受控 HTTPS 反代、正确覆盖 X-Real-IP 的本机代理和低权限服务身份。真实进程通过部署环境注入变量，DAMS_DB 应为绝对路径。代理不得记录凭据或正文。仅公开 443，API 与密钥页后端分别监听环回 8080 和 8081。
+部署规则见 [方案 §11](../docs/features/generate-preview/solution.md) 和 [闸门](../docs/features/generate-preview/gate-review.md)。当前脚本是待现场审查的操作入口，开发阶段不执行。Lighthouse 需 Linux、Go 与 CGO、独立持久目录、受控 HTTPS 反代、正确覆盖 X-Real-IP 的本机代理和低权限服务身份。真实进程通过部署环境注入变量，DAMS_DB 应为绝对路径。代理不得记录凭据或正文。仅公开 443，API 与密钥页后端分别监听环回 8080 和 8081。
 
 scripts/deploy-dams.sh 仅供负责人在目标主机用经批准的完整 commit 执行。约定用户级 dams.service 读取 DAMS_INSTALL/current/version.env 并运行该目录内的 dams。升级前 scripts/backup.sh 要求 Python 支持 sqlite3.serialize、age 加密工具、DAMS_BACKUP_DIR 和 AGE_RECIPIENT。备份目录需在代码目录之外。需另行演练备份保留、恢复、账本对账和前端回退。Pages 工作流仅支持人工触发，仓库变量 DAMS_PUBLIC_API 为 HTTPS 接口地址，需配置受保护的 github-pages 环境。check-smoke.sh 只读，check-e2e.sh 必须显式批准真实模型费用后才能运行，均不能代替人工验收。

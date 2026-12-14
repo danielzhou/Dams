@@ -13,9 +13,25 @@ function clearPage() {
   el("second").hidden = true;
   clearTimeout(expiry);
 }
-window.addEventListener("pagehide", clearPage);
-el("clear").onclick = () => {
+function revoke() {
+  const current = token;
   clearPage();
+  if (current)
+    void fetch("/revoke", {
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + current,
+      },
+      body: "{}",
+    }).catch(() => {});
+}
+window.addEventListener("pagehide", revoke);
+el("clear").onclick = () => {
+  revoke();
   el("first").hidden = true;
   el("status").textContent =
     "页面已清空，可关闭此页。已发送的调用可能仍会计费。";
@@ -36,6 +52,7 @@ el("pair").onclick = async () => {
   el("pair").disabled = true;
   try {
     const rev = generation;
+    const start = performance.now();
     const g = await send("/pair", { code: el("code").value.trim() });
     if (rev !== generation) return;
     clearPage();
@@ -57,10 +74,13 @@ el("pair").onclick = async () => {
     }
     el("prompt").textContent = g.messages.map((m) => m.text).join("\n");
     el("status").textContent = g.fixture ? "测试模式，仅可使用合成密钥。" : "";
-    expiry = setTimeout(() => {
-      clearPage();
-      el("status").textContent = "配对已超时，请重新发起。";
-    }, 180000);
+    expiry = setTimeout(
+      () => {
+        clearPage();
+        el("status").textContent = "配对已超时，请重新发起。";
+      },
+      Math.max(0, g.remainingMs - (performance.now() - start)),
+    );
   } catch {
     el("status").textContent = "配对失败，请核对配对码或重新发起。";
   } finally {

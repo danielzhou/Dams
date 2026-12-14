@@ -160,7 +160,11 @@ export class Client {
   ): Promise<T> {
     if (
       !api ||
-      (!api.startsWith("https://") && api !== "http://127.0.0.1:8080")
+      (!api.startsWith("https://") &&
+        !(
+          ["localhost", "127.0.0.1"].includes(location.hostname) &&
+          ["http://127.0.0.1:8080", "http://127.0.0.1:18080"].includes(api)
+        ))
     )
       throw Error("SERVICE_UNAVAILABLE");
     const headers: Record<string, string> = {};

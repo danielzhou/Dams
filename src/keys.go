@@ -98,32 +98,67 @@ func (s *server) pair(r *http.Request) (any, error) {
 	g.paired = true
 	s.pairs[s.digest("invoke", token)] = g
 	dest, _ := url.Parse(g.m.endpoint)
-	return map[string]any{"token": token, "messages": g.in.Messages, "model": g.m, "host": dest.Host, "fixture": s.Demo}, nil
+	return map[string]any{"remainingMs": g.until.Sub(s.clock()).Milliseconds(), "token": token, "messages": g.in.Messages, "model": g.m, "host": dest.Host, "fixture": s.Demo}, nil
 }
-func (s *server) invoke(r *http.Request) (any, error) {
+
+// 配对票据一经领取就不可重用。参数或容量校验失败也必须结束工作区轮询。
+func (s *server) closeGrant(g grant, reason error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result, e := s.db.Exec("UPDATE requests SET state='released' WHERE subject=? AND id=? AND state='pairing'", g.t.Subject, g.t.ID)
+	if e = changed(result, e, "INTENT_EXPIRED"); e != nil {
+		return e
+	}
+	s.rememberLocked(cacheItem{t: g.t, problem: string(publicErr(reason))})
+	return nil
+}
+
+func (s *server) takeGrant(r *http.Request) (grant, bool) {
 	hash := s.digest("invoke", bearer(r))
 	s.mu.Lock()
 	g, ok := s.pairs[hash]
 	delete(s.pairs, hash)
 	s.mu.Unlock()
-	if !ok || !g.paired || !g.until.After(s.clock()) {
+	return g, ok && g.paired && g.until.After(s.clock())
+}
+
+func (s *server) revoke(r *http.Request) (any, error) {
+	g, ok := s.takeGrant(r)
+	if !ok {
 		return nil, fault("INTENT_EXPIRED")
+	}
+	if err := s.closeGrant(g, fault("INTENT_EXPIRED")); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"cancelled": true}, nil
+}
+
+func (s *server) invoke(r *http.Request) (any, error) {
+	g, ok := s.takeGrant(r)
+	if !ok {
+		return nil, fault("INTENT_EXPIRED")
+	}
+	reject := func(e error) (any, error) {
+		if err := s.closeGrant(g, e); err != nil {
+			return nil, err
+		}
+		return nil, e
 	}
 	// 工作空间必须属于百炼北京区官方域名，绝不接受完整地址或其他 Host。
 	if w := r.Header.Get("X-Qwen-Workspace"); w != "" {
 		m, err := qwen(w)
 		if err != nil || g.m.ID != "qwen" {
-			return nil, bad
+			return reject(bad)
 		}
 		g.m = m
 	}
 	key := r.Header.Get("X-Provider-Key")
 	r.Header.Del("X-Provider-Key")
 	if len(key) < 12 || len(key) > 512 || strings.ContainsAny(key, " \r\n\t") {
-		return nil, bad
+		return reject(bad)
 	}
 	if e := s.acquire(g.t.Subject, r); e != nil {
-		return nil, e
+		return reject(e)
 	}
 	defer func() { <-s.slots }()
 	if e := s.consume(g.t.Subject, g.t.ID); e != nil {
@@ -146,6 +181,7 @@ func (s *server) keys() http.Handler {
 	})
 	mux.HandleFunc("POST /pair", s.wrap(origin, s.pair))
 	mux.HandleFunc("POST /invoke", s.wrap(origin, s.invoke))
+	mux.HandleFunc("POST /revoke", s.wrap(origin, s.revoke))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")

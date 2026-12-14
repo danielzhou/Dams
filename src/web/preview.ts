@@ -54,13 +54,36 @@ function bootstrap() {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         if (stopped) return;
+        // 只认可见内容本身。容器有面积、后代全透明时不能触发保存和扣额。
         const real = Array.from(document.body.querySelectorAll("*")).some(
-          (node) =>
-            node instanceof HTMLElement &&
-            node.offsetWidth > 0 &&
-            node.offsetHeight > 0 &&
-            (node.innerText.trim() ||
-              node.matches("button,input,select,textarea")),
+          (node) => {
+            if (
+              !(node instanceof HTMLElement) ||
+              !node.checkVisibility({
+                opacityProperty: true,
+                visibilityProperty: true,
+              })
+            )
+              return false;
+            const rect = node.getBoundingClientRect();
+            if (
+              rect.width <= 0 ||
+              rect.height <= 0 ||
+              rect.right <= 0 ||
+              rect.bottom <= 0 ||
+              rect.left >= innerWidth ||
+              rect.top >= innerHeight
+            )
+              return false;
+            return (
+              node.matches("button,input,select,textarea") ||
+              Array.from(node.childNodes).some(
+                (child) =>
+                  child.nodeType === Node.TEXT_NODE &&
+                  child.textContent?.trim(),
+              )
+            );
+          },
         );
         if (real) send({ ready: true });
         else fail("Empty");

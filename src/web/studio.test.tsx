@@ -204,3 +204,42 @@ it("过滤不可修复的错误，拒绝透传原始错误", () => {
   );
   expect(errorText(Error("secret"))).not.toContain("secret");
 });
+
+it("恢复失败后重新创建仍需确认，取消后原记录不变", async () => {
+  const original = {
+    revision: "before",
+    projectId: "saved",
+    artifact: a,
+    messages: [{ role: "user" as const, text: "原作" }],
+    savedAt: 1,
+  };
+  await save(original);
+  vi.mocked(mount).mockResolvedValueOnce({
+    category: "Empty",
+    line: 0,
+    column: 0,
+  });
+  await render();
+  await click("继续上次项目");
+  await type("新项目");
+  const before = request.mock.calls.filter(([url]) =>
+    url.endsWith("/generations"),
+  ).length;
+  await click("开始创建");
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await click("取消");
+  expect(
+    request.mock.calls.filter(([url]) => url.endsWith("/generations")).length,
+  ).toBe(before);
+  expect((await restore())?.revision).toBe("before");
+});
+
+it("按 Unicode 码点限制输入，非 BMP 字符不重复计数", async () => {
+  await render();
+  await type("🏸".repeat(4001));
+  await click("开始创建");
+  expect(document.body.textContent).toContain("描述过长");
+  await type("🏸".repeat(4000));
+  await click("开始创建");
+  expect(mount).toHaveBeenCalledTimes(1);
+});

@@ -132,3 +132,92 @@ func TestRateAndBudget(t *testing.T) {
 	job.ID = rid()
 	check(t, s.begin(job, 1) == fault("BUDGET_EXHAUSTED"))
 }
+
+func TestRejectedKeyStopsPolling(t *testing.T) {
+	for _, name := range []string{"invalid", "busy"} {
+		t.Run(name, func(t *testing.T) {
+			s, f, _ := newTest(t)
+			api, keys := s.api(), s.keys()
+			a, id := token(t, s), rid()
+			in := createInput("website")
+			in.Provider = "deepseek"
+			in.Model = deepseek().Name
+			intent := call(t, api, s.Origin, "/v1/key-intents", a, id, in, 200)
+			pair := call(t, keys, s.KeyOrigin, "/pair", "", "", map[string]any{"code": intent["code"]}, 200)
+			auth := pair["token"].(string)
+			status, key := 400, "invalid"
+			if name == "busy" {
+				status, key = 429, random(24)
+				for len(s.slots) < cap(s.slots) {
+					s.slots <- struct{}{}
+				}
+			}
+			call(t, keys, s.KeyOrigin, "/invoke", auth, "", struct{}{}, status, key)
+			call(t, api, s.Origin, "/v1/generations/"+id, a, "", nil, status)
+			call(t, keys, s.KeyOrigin, "/invoke", auth, "", struct{}{}, 410, key)
+			check(t, f.count.Load() == 0)
+		})
+	}
+}
+
+func TestRepairReplayMustMatchOriginalArtifact(t *testing.T) {
+	s, f, _ := newTest(t)
+	api := s.api()
+	a, id := token(t, s), rid()
+	v := proof(call(t, api, s.Origin, "/v1/generations", a, id, createInput("broken"), 200))
+	path := "/v1/generations/" + id + "/repair"
+	call(t, api, s.Origin, path, a, "", v, 200)
+	v.Hash = "different"
+	res := call(t, api, s.Origin, path, a, "", v, 409)
+	check(t, res["code"] == "STALE_ATTEMPT" && f.count.Load() == 2)
+}
+
+func TestPairCannotExtendDeadline(t *testing.T) {
+	s, f, now := newTest(t)
+	api, keys := s.api(), s.keys()
+	a, id := token(t, s), rid()
+	in := createInput("site")
+	in.Provider = "deepseek"
+	in.Model = deepseek().Name
+	g := call(t, api, s.Origin, "/v1/key-intents", a, id, in, 200)
+	*now = now.Add(170 * time.Second)
+	pair := call(t, keys, s.KeyOrigin, "/pair", "", "", map[string]any{"code": g["code"]}, 200)
+	if n, ok := pair["remainingMs"].(float64); !ok || n > 10000 || n <= 0 {
+		t.Fatalf("remaining ms=%v", pair["remainingMs"])
+	}
+	*now = now.Add(11 * time.Second)
+	call(t, keys, s.KeyOrigin, "/invoke", pair["token"].(string), "", struct{}{}, 410, random(24))
+	check(t, f.count.Load() == 0)
+}
+
+func TestKeyPageRevocation(t *testing.T) {
+	s, f, _ := newTest(t)
+	api, keys := s.api(), s.keys()
+	a, id := token(t, s), rid()
+	in := createInput("site")
+	in.Provider = "deepseek"
+	in.Model = deepseek().Name
+	g := call(t, api, s.Origin, "/v1/key-intents", a, id, in, 200)
+	pair := call(t, keys, s.KeyOrigin, "/pair", "", "", map[string]any{"code": g["code"]}, 200)
+	auth := pair["token"].(string)
+	call(t, keys, s.KeyOrigin, "/revoke", auth, "", struct{}{}, 200)
+	call(t, keys, s.KeyOrigin, "/invoke", auth, "", struct{}{}, 410, random(24))
+	call(t, api, s.Origin, "/v1/generations/"+id, a, "", nil, 410)
+	check(t, f.count.Load() == 0)
+}
+
+func TestFreshIdentityCannotErasePlatformSpend(t *testing.T) {
+	s, _, _ := newTest(t)
+	api := s.api()
+	user := token(t, s)
+	id := rid()
+	created := call(t, api, s.Origin, "/v1/generations", user, id, createInput("site"), 200)
+	v := proof(created)
+	v.Result = "failed"
+	call(t, api, s.Origin, "/v1/generations/"+id+"/outcome", user, "", v, 200)
+	fresh := token(t, s)
+	check(t, call(t, api, s.Origin, "/v1/quota", fresh, "", nil, 200)["available"] == float64(3))
+	var cost int
+	must(t, s.db.QueryRow("SELECT sum(actual) FROM attempts").Scan(&cost))
+	check(t, cost == 500)
+}

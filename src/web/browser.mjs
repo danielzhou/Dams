@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 const child = spawn(
   process.env.DAMS_TEST_BINARY,
   ["-test.run=^TestLocalStudio$", "-test.v"],
-  { cwd: "..", env: { ...process.env, DAMS_FIXTURE: "local-only" } },
+  {
+    cwd: "..",
+    env: { ...process.env, DAMS_FIXTURE: "local-only", DAMS_BROWSER_TEST: "1" },
+  },
 );
 let browser;
 const out = process.env.DAMS_EVIDENCE;
@@ -52,7 +55,7 @@ try {
   const text = (s) => page.getByText(s, { exact: false }).first().waitFor();
   const ready = () => text("已保存在此浏览器");
   const home = () => click("返回首页");
-  await page.goto("http://127.0.0.1:4173/");
+  await page.goto("http://127.0.0.1:14173/");
   await text("今日剩余 3");
   await page.screenshot({ path: out + "/home.png" });
   await click("俱乐部网站");
@@ -74,6 +77,11 @@ try {
     "allow-scripts",
   );
   const isolated = await page.frames()[1].evaluate(async () => {
+    let navigated = false;
+    try {
+      window.top.location.hash = "fixture-test";
+      navigated = true;
+    } catch {}
     let readHost = false,
       readStorage = false,
       network = false;
@@ -84,15 +92,16 @@ try {
       readStorage = !!localStorage.length;
     } catch {}
     try {
-      await fetch("http://127.0.0.1:8080/healthz", { mode: "no-cors" });
+      await fetch("http://127.0.0.1:18080/healthz", { mode: "no-cors" });
       network = true;
     } catch {}
-    return { readHost, readStorage, network };
+    return { readHost, readStorage, network, navigated };
   });
   assert.deepEqual(isolated, {
     readHost: false,
     readStorage: false,
     network: false,
+    navigated: false,
   });
   await text("今日剩余 2");
   await page.reload();
@@ -132,7 +141,7 @@ try {
   await click("确认创建");
   const pairing = await page.locator(".author code").innerText();
   const keyPage = await browser.newPage();
-  await keyPage.goto("http://127.0.0.1:8081");
+  await keyPage.goto("http://127.0.0.1:18081");
   await keyPage.locator("#code").fill(pairing);
   await keyPage.locator("#pair").click();
   await keyPage.locator("#workspace").fill("llm-fixture");
@@ -170,6 +179,34 @@ try {
   assert.equal(await frame.locator("output").innerText(), "6 天");
   await text("今日剩余 0");
   await home();
+  // 用户在独立页取消，工作区必须结束轮询且不能自动改成平台出资。
+  await click("阅读计划");
+  await click("开始创建");
+  await click("确认创建");
+  const cancelCode = await page.locator(".author code").innerText();
+  await keyPage.reload();
+  await keyPage.locator("#code").fill(cancelCode);
+  await keyPage.locator("#pair").click();
+  await keyPage.locator("#secret").fill(crypto.randomUUID());
+  await keyPage.locator("#clear").click();
+  await text("授权已失效");
+  assert.equal(await keyPage.locator("#secret").inputValue(), "");
+  assert.equal(generated, 3);
+  assert.equal(repair, 1);
+  await home();
+  // 初次预览全透明且收到伪造的 window 消息，不能采用、扣个人次数或替换存档。
+  const other = await browser.newPage();
+  other.setDefaultTimeout(7000);
+  await other.goto("http://127.0.0.1:14173/");
+  await other.getByText("今日剩余 3").waitFor();
+  await other.getByRole("textbox").fill("invisible");
+  await other.getByRole("button", { name: "开始创建" }).click();
+  await other.evaluate(() => window.postMessage({ ready: true }, "*"));
+  await other.getByText("页面未能启动", { exact: false }).waitFor();
+  await other.getByRole("button", { name: "返回首页" }).click();
+  await other.getByText("今日剩余 3").waitFor();
+  assert.equal(await other.locator(".recent").count(), 0);
+  await other.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: out + "/mobile.png" });
   assert(
@@ -178,7 +215,7 @@ try {
     ),
   );
   console.log(
-    "PASS: club filters, details, source, reopen, board, repair, separate personal authorization, read calculator, mobile. Calls:",
+    "PASS: club filters, details, source, reopen, board, repair, separate personal authorization, read calculator, revoke, hidden content, host navigation, mobile. Calls:",
     generated,
     "repairs:",
     repair,

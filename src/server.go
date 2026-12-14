@@ -254,9 +254,9 @@ func (s *server) cached(sub, id string) (cacheItem, bool) {
 	item, ok := s.cache[sub+id]
 	return item, ok && item.until.After(s.clock())
 }
-func (s *server) remember(item cacheItem) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+
+// 调用方持有 mu，避免查询在落库与发布结果之间读到空缓存。
+func (s *server) rememberLocked(item cacheItem) {
 	if len(s.cache) >= 32 {
 		var oldest time.Time
 		var k string
@@ -337,9 +337,6 @@ func (s *server) run(ctx context.Context, t task, in input, call modelCall) (any
 	}
 	a.Request = t.ID
 	a.Attempt = t.Attempt
-	if err := s.finish(t, a.Artifact, amount); err != nil {
-		return nil, err
-	}
 	record := cacheItem{t: t, answer: a}
 	if e != nil {
 		record.problem = string(publicErr(e))
@@ -347,7 +344,15 @@ func (s *server) run(ctx context.Context, t task, in input, call modelCall) (any
 	if e == nil && t.Payer == "platform" && t.Attempt == 0 && a.Artifact != nil {
 		record.input = in
 	}
-	s.remember(record)
+	s.mu.Lock()
+	err := s.finish(t, a.Artifact, amount)
+	if err == nil {
+		s.rememberLocked(record)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	slog.Info("generation", "id", t.ID, "payer", t.Payer, "attempt", t.Attempt, "provider", t.Provider, "ok", e == nil)
 	return a, e
 }
@@ -390,6 +395,17 @@ func (s *server) fix(sub string, r *http.Request) (any, error) {
 		return nil, fault("STALE_ATTEMPT")
 	}
 	if t.Attempt == 1 {
+		// 修复完成后账本保存的是新摘要，只允许原失败产物的相同回执重取结果。
+		item, ok := s.cached(sub, id)
+		if !ok || item.t.Attempt != 1 {
+			if t.State == "repairing" && t.Expires > s.clock().Unix() {
+				return nil, fault("IN_PROGRESS")
+			}
+			return nil, fault("RESULT_UNAVAILABLE")
+		}
+		if item.t.Artifact != v.ArtifactID || item.t.Hash != v.Hash {
+			return nil, fault("STALE_ATTEMPT")
+		}
 		return s.result(sub, id)
 	}
 	if !v.matches(t) || t.State != "awaiting_mount" {
