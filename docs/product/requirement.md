@@ -21,12 +21,12 @@
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
 | 1 · [A 从零创建](../features/generate-preview/requirement.md) | 本地验证通过，P7 NO-GO | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
-| 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | 按本轮授权仅推进至 P3 | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于 A 本地受测代码设计。A 线上验收独立补齐 |
-| 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 按本轮授权仅推进至 P3 | 在适用的数值应用上保留用户确认的结果，改版后对比 | B 完成交付后，结合真实版本行为重新评审 C 的 P1 |
+| 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | [P3 已评估，待产品确认](../features/project-versions/gate-review.md) | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于 A 本地受测代码设计。A 线上验收独立补齐 |
+| 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | [P3 已评估，待产品确认](../features/project-versions/gate-review.md) | 在适用的数值应用上保留用户确认的结果，改版后对比 | B 完成交付后，结合真实版本行为重新评审 C 的 P1 |
 
 按负责人本轮授权，自动完成 A 的复审、验证和 P7 判断后，B 仅推进需求、方案和闸门评估。不得以阶段推进代替上线或验收签字，不进入 B 开发。A 的公网条件保持原要求。
 
-A 交付时不等 B、C，B 交付时不要求存在 C。三项仍在本次 MVP 规划中。若改变范围，更新本页与变更记录。GitHub 上线是产品级交付要求，不额外拆 feature。
+B 的 [P2 方案](../features/project-versions/solution.md)采用本地双版本加临时候选，计次点和外发授权仍待确认。A 交付时不等 B、C，B 交付时不要求存在 C。三项仍在本次 MVP 规划中。若改变范围，更新本页与变更记录。GitHub 上线是产品级交付要求，不额外拆 feature。
 
 ## 3. 贯穿各次迭代的用户场景
 

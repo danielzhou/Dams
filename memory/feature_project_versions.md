@@ -1,9 +1,9 @@
 # 修改与版本恢复 · 设计记忆
 
 ## 状态
-- 当前状态　进行中，P1 待确认
+- 当前状态　P3 评估已完成，NO-GO，未开发
 - 关联 Feature　[需求文档](../docs/features/project-versions/requirement.md)
-- 最后更新　2026-12-14
+- 最后更新　2026-12-15
 
 ## 背景与目标
 围绕[已确认的产品方向](../docs/product/brief.md)，本次 MVP 聚焦修改与版本恢复。
@@ -35,3 +35,15 @@ B 不依赖例子复验。A 交付后才复审本项 P1。
 
 ### 待确认项
 B-Q1、B-Q2，详见 [B](../docs/features/project-versions/requirement.md)。
+
+## P1 本地基线 — 2026-12-15
+
+A 完成 P7 评估但未发布。以其本地项目结构和模拟结果为输入，规划 B 的修改、试用、采用、放弃和恢复。两个已采用版本及临时候选是本次设计范围，计费时点与源码授权待审。见 [需求](../docs/features/project-versions/requirement.md)。
+
+## P2 快照 — 2026-12-15
+
+完整源码由用户同意后发送，改版专用入口与 A 的 32 KiB 创建接口分开。保留两版及内存候选，恢复时生成新 revision 阻止旧结果覆盖。候选挂载计次和源码授权仍为提案。见[技术方案](../docs/features/project-versions/solution.md)。
+
+## P3 结论 — 2026-12-15
+
+[开发前评估](../docs/features/project-versions/gate-review.md)暂不放行。候选挂载计次、发送当前版源码前的授权和本地两版范围需确认。32 KiB 创建入口不能复用来传送大源码，恢复后必须使用新修订号。本轮不进入 P4。
