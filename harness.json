@@ -10,12 +10,12 @@
   //       部署后验证类（测试环境运行态检查，按 solution.md 适用）= smoke（单接口冒烟）、e2e（端到端）
   "checks": {
     "preflight": {"command": null, "cwd": ".", "timeout_seconds": 60},
-    "build": {"command": null, "cwd": "@code", "timeout_seconds": 300},
-    "lint": {"command": "auto", "cwd": "@code", "timeout_seconds": 300},
-    "test": {"command": "auto", "cwd": "@code", "timeout_seconds": 300},
-    "integration": {"command": null, "cwd": ".", "timeout_seconds": 300},
-    "e2e": {"command": null, "cwd": ".", "timeout_seconds": 300},
-    "smoke": {"command": null, "cwd": ".", "timeout_seconds": 120},
+    "build": {"command": ["bash", "scripts/check-app.sh", "build"], "cwd": ".", "timeout_seconds": 300},
+    "lint": {"command": ["bash", "scripts/check-app.sh", "lint"], "cwd": ".", "timeout_seconds": 300},
+    "test": {"command": ["bash", "scripts/check-app.sh", "test"], "cwd": ".", "timeout_seconds": 300},
+    "integration": {"command": ["bash", "scripts/check-app.sh", "integration"], "cwd": ".", "timeout_seconds": 300},
+    "e2e": {"command": ["bash", "scripts/check-e2e.sh"], "cwd": ".", "timeout_seconds": 600},
+    "smoke": {"command": ["bash", "scripts/check-smoke.sh"], "cwd": ".", "timeout_seconds": 120},
     "benchmark": {"command": null, "cwd": "@code", "timeout_seconds": 300}
   },
   // channel：none=关闭；feishu=飞书（webhook_env 指向的环境变量，真实值不入库）；

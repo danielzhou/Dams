@@ -1,0 +1,43 @@
+name: Dams Pages (manual)
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build static workspace only
+        working-directory: src/web
+        env:
+          VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
+        run: |
+          set -euo pipefail
+          [[ "$VITE_API_ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]]
+          npm ci --ignore-scripts
+          npm run build
+          printf '%s' "$GITHUB_SHA" > dist/release.txt
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: src/web/dist
+  publish:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

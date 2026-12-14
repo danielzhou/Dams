@@ -2,7 +2,7 @@
 
 **当前只推进 [A · 用自然语言从零创建网站或 Web 应用](../features/generate-preview/requirement.md)。** 第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。即使 B、C 都不存在，这条路径也必须完整。
 
-[产品入口](brief.md) · [需求变更](changelog.md) · 2026-12-14 · A 的 [P2](../features/generate-preview/solution.md) 已按负责人意见修订，[P3 开发前评估](../features/generate-preview/gate-review.md) 已完成，待人工确认。
+[产品入口](brief.md) · [需求变更](changelog.md) · 2026-12-14 · A 的 [P2](../features/generate-preview/solution.md) 已按负责人意见修订，[P3 开发前评估](../features/generate-preview/gate-review.md) 已确认，进入 [P4 开发](../features/generate-preview/development.md)。
 
 ## 1. 从一句话到第一个作品
 
@@ -20,7 +20,7 @@
 
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
-| 1 · [A 从零创建](../features/generate-preview/requirement.md) | P3 结论 GO，待人工确认 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
+| 1 · [A 从零创建](../features/generate-preview/requirement.md) | P4 本地实现待确认 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
 | 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | 已有预备稿，未排入本轮确认 | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | A 完成交付后，结合真实首版重新评审 B 的 P1 |
 | 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 已有预备稿，未排入本轮确认 | 在适用的数值应用上保留用户确认的结果，改版后对比 | B 完成交付后，结合真实版本行为重新评审 C 的 P1 |
 
@@ -41,7 +41,7 @@ A 交付时不等 B、C，B 交付时不要求存在 C。三项仍在本次 MVP 
 | E7 | 每个匿名浏览器每天 3 次。平台每天 100 次调用与 1 美元模型预算同时生效，均以北京时间分日。一次创建即使修复成功也只扣个人 1 次，修复另占平台调用和费用。同一浏览器刷新、多标签和重新打开共享余额，最后一次并发只能扣一次。无登录 | A |
 | E8 | 用户自带 Key，显示实际出资方，拒绝不支持的供应商，密钥不留存在作品和日志，失败不自动切换到平台余额 | A |
 
-A 的首次上线要求 E1、E2、A 范围的 E5、E6、E7 和 E8。B 增加 E3。C 增加 E4。MVP 完整发布时 E1–E8 应在同一公开版本可重现。故障分支用受控环境验证，正常路径必须使用真实模型。当前没有运行或上线证据。
+A 的首次上线要求 E1、E2、A 范围的 E5、E6、E7 和 E8。B 增加 E3。C 增加 E4。MVP 完整发布时 E1–E8 应在同一公开版本可重现。故障分支用受控环境验证，正常路径必须使用真实模型。P4 已完成合成模型的本地检查。尚无真实模型与公网验收证据。
 
 ## 4. 产品级约束与待确认项
 

@@ -1,0 +1,48 @@
+# Dams · Feature A 开发入口
+
+当前为 P4 实现，尚无生产发布。应用采用 Go HTTP、SQLite、React、TypeScript 与 Vite。工作区见 [web](web/README.md)，独立授权页见 [keypage](keypage/README.md)。以下命令均从仓库根目录执行。
+
+## 本地试用
+
+准备 Go 1.26、C 编译工具链（SQLite 驱动使用 CGO）、Node 24 或 26、npm 和 Python 3。首次获取依赖并启动隔离样例：
+
+~~~bash
+bash scripts/install-app.sh
+bash scripts/start.sh --fixture
+~~~
+
+打开 http://127.0.0.1:4173/ ，需同时空出 8080、8081。右上角应显示「本地模拟」。这是仅在 Go 测试二进制内提供的样例服务。选择「俱乐部网站」「任务看板」「作品集」或「阅读计划」试用。输入 broken 测试一次修复。其他输入可能返回固定网页，不能据此判断真实模型能力。个人密钥样例仅输入临时随机 UUID。不要粘贴真实密钥。测试进程退出会清空模拟账本，浏览器作品仍留在该站点。
+
+~~~bash
+bash scripts/stop.sh
+bash scripts/restart.sh --fixture
+~~~
+
+## 正式模型与运行边界
+
+经授权后，将 .env.example 中的服务端设置复制到受保护的本地 .env。不得提交 .env。DAMS_SECRET 为至少 32 字节稳定随机值。平台出资需 DEEPSEEK_API_KEY 和 DAMS_VERIFIED_RATES=1。仅在核准当前模型、计价、输入上界和调用预算后才能启用。真实请求可能产生费用。本地工作区执行 bash scripts/start.sh，启动器固定仅监听环回地址，不开放真实个人密钥页。
+
+每个浏览器按北京时间自然日最多成功创建 3 次，平台每天最多 100 次模型尝试，1 美元限额包含在途预留。预留按已核定的 Flash 高峰费率和请求字节数加协议余量估算，不能保证供应商账单。未知费用保留上限，超预留会冻结生成。身份丢失、清除存储和刷新页面不是可靠的自然人鉴权。平台余额与供应商账单需独立监控。不要引入多实例共用本地文件。
+
+## 复验
+
+~~~bash
+bash scripts/verify.sh --stage P4 --feature generate-preview
+bash scripts/verify.sh --check build
+bash scripts/verify.sh --check integration
+~~~
+
+集成检查独占上述三个端口，先停止本地服务。默认尝试 macOS 已安装的 Chrome，其他平台设置 CHROME_BIN 为现有 Chromium 可执行文件路径。证据在 logs/verify-*、logs/browser-*。联合检查分别执行 Go 竞态测试和 Web 单测，任一端缺失或未达到 60% 语句覆盖率即不通过。浏览器检查使用独立本地模型，接口测试使用模拟传输，均不应访问真实模型。
+
+## 模块与状态
+
+- main.go 负责配置、监听和关闭，server.go 处理匿名票据、限流、创建、修复和挂载回执。
+- ledger.go 对请求状态和平台尝试分别记账。SQLite 单写事务外调用模型，进程恢复时不重投未知请求。requests 的状态统计替代独立余额表，attempts 聚合替代独立支出表。
+- model.go 构造独立模型请求，校验上游响应、页面片段和摘要。keys.go 管理独立来源的单次授权和内存意图，未获准渠道默认关闭。
+- fixture_test.go、server_test.go、negative_test.go 不进入正式构建。
+
+## 后续人工部署前提
+
+部署规则见 [方案 `11](../docs/features/generate-preview/solution.md) 和 [闸门](../docs/features/generate-preview/gate-review.md)。当前脚本是待现场审查的操作入口，开发阶段不执行。Lighthouse 需 Linux、Go 与 CGO、独立持久目录、受控 HTTPS 反代、正确覆盖 X-Real-IP 的本机代理和低权限服务身份。真实进程通过部署环境注入变量，DAMS_DB 应为绝对路径。代理不得记录凭据或正文。仅公开 443，API 与密钥页后端分别监听环回 8080 和 8081。
+
+scripts/deploy-dams.sh 仅供负责人在目标主机用经批准的完整 commit 执行。约定用户级 dams.service 读取 DAMS_INSTALL/current/version.env 并运行该目录内的 dams。升级前 scripts/backup.sh 要求 Python 支持 sqlite3.serialize、age 加密工具、DAMS_BACKUP_DIR 和 AGE_RECIPIENT。备份目录需在代码目录之外。需另行演练备份保留、恢复、账本对账和前端回退。Pages 工作流仅支持人工触发，仓库变量 DAMS_PUBLIC_API 为 HTTPS 接口地址，需配置受保护的 github-pages 环境。check-smoke.sh 只读，check-e2e.sh 必须显式批准真实模型费用后才能运行，均不能代替人工验收。

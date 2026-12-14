@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dams · 单次模型授权</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f3f6f1;
+        color: #172c26;
+        font: 15px/1.7 system-ui;
+      }
+      main {
+        padding: 32px;
+        max-width: 520px;
+        margin: 10vh auto;
+        background: white;
+        border: 1px solid #dde5de;
+        border-radius: 24px;
+      }
+      b {
+        color: #13775b;
+        letter-spacing: 1px;
+      }
+      input,
+      button {
+        display: block;
+        font: inherit;
+        width: 100%;
+        border: 1px solid #c9d6ce;
+        border-radius: 10px;
+        padding: 10px;
+        margin-top: 8px;
+      }
+      button {
+        background: #106146;
+        color: white;
+        cursor: pointer;
+        margin-top: 18px;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 200px;
+        overflow: auto;
+        background: #f3f6f1;
+        padding: 15px;
+      }
+      #status {
+        color: #9b4b19;
+      }
+    </style>
+    <script src="/key.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <b>Dams / 单次授权</b>
+      <h1>确认本次模型调用</h1>
+      <section id="first">
+        <p>
+          仅粘贴你在 Dams 当前任务中取得的配对码。请勿使用他人发来的配对码。
+        </p>
+        <label>一次性配对码<input id="code" autocomplete="off" /></label
+        ><button id="pair">核对任务</button>
+      </section>
+      <section hidden id="second">
+        <strong id="provider"></strong>
+        <label hidden id="workspace-box"
+          >百炼北京区 Workspace ID<input
+            autocomplete="off"
+            id="workspace"
+            maxlength="54"
+        /></label>
+        <p id="destination"></p>
+        <pre id="prompt"></pre>
+        <p>
+          费用由你承担。仅本次调用使用，失败也可能产生费用。输入页、HTTPS
+          代理及服务端会短暂接触明文，不保存密钥。如需撤销，请前往供应商控制台。
+        </p>
+        <label
+          >个人 API Key<input
+            id="secret"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="512" /></label
+        ><button id="invoke">确认并调用一次</button>
+      </section>
+      <p role="status" id="status"></p>
+      <button id="clear">清除并退出</button>
+    </main>
+  </body>
+</html>
