@@ -2,7 +2,7 @@
 
 **当前只推进 [A · 用自然语言从零创建网站或 Web 应用](../features/generate-preview/requirement.md)。** 第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。即使 B、C 都不存在，这条路径也必须完整。
 
-[产品入口](brief.md) · [需求变更](changelog.md) · 2026-12-14 · A 的 P1 变更已确认，按匿名浏览器计额，[P2](../features/generate-preview/solution.md)待评审。
+[产品入口](brief.md) · [需求变更](changelog.md) · 2026-12-14 · A 的 [P2](../features/generate-preview/solution.md) 已按负责人意见修订，进入 P3 开发前评估。
 
 ## 1. 从一句话到第一个作品
 
@@ -20,7 +20,7 @@
 
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
-| 1 · [A 从零创建](../features/generate-preview/requirement.md) | P1 变更已确认，P2 待评审 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
+| 1 · [A 从零创建](../features/generate-preview/requirement.md) | P2 已确认，P3 评估中 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
 | 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | 已有预备稿，未排入本轮确认 | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | A 完成交付后，结合真实首版重新评审 B 的 P1 |
 | 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 已有预备稿，未排入本轮确认 | 在适用的数值应用上保留用户确认的结果，改版后对比 | B 完成交付后，结合真实版本行为重新评审 C 的 P1 |
 
@@ -38,7 +38,7 @@ A 交付时不等 B、C，B 交付时不要求存在 C。三项仍在本次 MVP 
 | E4 | 创建费用工具，120 元、6 人得 20.00。保存例子，加球费默认 0，原例仍为 20.00，手填 30 得 25.00。再加每人 2 元，原例变 22.00。用户选保留原版或确认新规则 | C |
 | E5 | 模型超时、结果迟到、保存失败时不覆盖已有作品。B 加测恢复错版，C 加测字段缺失时显示未验证 | 各项按已交付能力 |
 | E6 | 在开发者本地服务关闭、访客未登录且无自备密钥的环境，从 GitHub 公开入口实测当前已交付的平台默认路径；个人密钥另按 E8 核验，核对公开源码版本和运行说明 | A 起逐次执行 |
-| E7 | 两个匿名浏览器分别获得 DeepSeek 额度。同一浏览器刷新、多标签和重新打开共享余额，最后一次并发只能扣一次。无登录 | A |
+| E7 | 每个匿名浏览器每天 3 次。平台每天 100 次调用与 1 美元模型预算同时生效，均以北京时间分日。一次创建即使修复成功也只扣个人 1 次，修复另占平台调用和费用。同一浏览器刷新、多标签和重新打开共享余额，最后一次并发只能扣一次。无登录 | A |
 | E8 | 用户自带 Key，显示实际出资方，拒绝不支持的供应商，密钥不留存在作品和日志，失败不自动切换到平台余额 | A |
 
 A 的首次上线要求 E1、E2、A 范围的 E5、E6、E7 和 E8。B 增加 E3。C 增加 E4。MVP 完整发布时 E1–E8 应在同一公开版本可重现。故障分支用受控环境验证，正常路径必须使用真实模型。当前没有运行或上线证据。
@@ -46,6 +46,6 @@ A 的首次上线要求 E1、E2、A 范围的 E5、E6、E7 和 E8。B 增加 E3�
 ## 4. 产品级约束与待确认项
 
 - **真实发布。** 按公开 GitHub 仓库和 GitHub Pages 站点规划。访问入口后直接使用真实在线服务。平台发布与每个用户作品的独立托管是两个需求，后者暂缓。发布说明应列出可用能力、实际限制、运行方法及版本。发布按仓库安全规则由人工执行。
-- **依赖。** [GitHub Pages 托管边界](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)和[使用限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)见官方说明。静态站点不能保管模型密钥。P2 需确认服务资源、预算、仓库权限、匿名访问与数据隔离。托管已确定使用自有腾讯云 Lighthouse，平台模型为 DeepSeek。GitHub Pages 不承载敏感凭据输入。匿名浏览器计额范围、密钥使用方式见 [A §3.3](../features/generate-preview/requirement.md)。
-- **MVP 假设。** 桌面浏览器优先，同站点只保留一个本地项目，用户替换前明确确认。保存的是可用作品及对话，作品内临时填写的数据默认不跨会话。下载自包含网页属于可选能力，P2 建议暂缓。
+- **依赖。** [GitHub Pages 托管边界](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)和[使用限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)见官方说明。静态站点不能保管模型密钥。实际资源、凭据权限和数据隔离效果须在部署前核验。托管已确定使用自有腾讯云 Lighthouse，平台模型为 DeepSeek。GitHub Pages 不承载敏感凭据输入。匿名浏览器计额范围、密钥使用方式见 [A §3.3](../features/generate-preview/requirement.md)。
+- **MVP 假设。** 桌面浏览器优先，同站点只保留一个本地项目，用户替换前明确确认。保存的是可用作品及对话，作品内临时填写的数据默认不跨会话。只读查看源码，不提供源码下载。平台初次预览如有可定位的脚本错误，预算允许时自动修复一次。
 - **使用效果。** 关注新项目中实际完成首次操作的比例、从提交到首次可操作的耗时、已保存项目重开成功率。按网站与工具分别观察，优先用人工任务记录，避免采集作品内容。先建立基线，再定目标。
