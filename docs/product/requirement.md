@@ -2,7 +2,7 @@
 
 **当前只推进 [A · 用自然语言从零创建网站或 Web 应用](../features/generate-preview/requirement.md)。** 第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。即使 B、C 都不存在，这条路径也必须完整。
 
-[产品入口](brief.md) · [需求变更](changelog.md) · 2026-12-14 · A 的 [P2](../features/generate-preview/solution.md) 已按负责人意见修订，进入 P3 开发前评估。
+[产品入口](brief.md) · [需求变更](changelog.md) · 2026-12-14 · A 的 [P2](../features/generate-preview/solution.md) 已按负责人意见修订，[P3 开发前评估](../features/generate-preview/gate-review.md) 已完成，待人工确认。
 
 ## 1. 从一句话到第一个作品
 
@@ -20,7 +20,7 @@
 
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
-| 1 · [A 从零创建](../features/generate-preview/requirement.md) | P2 已确认，P3 评估中 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
+| 1 · [A 从零创建](../features/generate-preview/requirement.md) | P3 结论 GO，待人工确认 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
 | 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | 已有预备稿，未排入本轮确认 | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | A 完成交付后，结合真实首版重新评审 B 的 P1 |
 | 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 已有预备稿，未排入本轮确认 | 在适用的数值应用上保留用户确认的结果，改版后对比 | B 完成交付后，结合真实版本行为重新评审 C 的 P1 |
 
