@@ -155,6 +155,7 @@ func TestDisabledEditsKeepsCreateAvailable(t *testing.T) {
 	s.DisableEdits = true
 	api := s.api()
 	sub := token(t, s)
+	check(t, call(t, api, s.Origin, "/healthz", "", "", nil, 200)["editsEnabled"] == false)
 	for _, path := range []string{"/v1/edits", "/v1/key-intents/edits"} {
 		resp := call(t, api, s.Origin, path, sub, rid(), editRequest("改标题"), 403)
 		check(t, resp["code"] == "EDITS_DISABLED")

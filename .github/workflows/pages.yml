@@ -1,5 +1,11 @@
 name: Dams Pages (manual)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Full commit SHA already selected for Lighthouse
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -20,12 +26,15 @@ jobs:
         env:
           VITE_EDITS_ENABLED: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
           VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
+          EXPECTED_RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
+          [[ "$EXPECTED_RELEASE" == "$GITHUB_SHA" ]]
           [[ "$VITE_API_ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]]
           npm ci --ignore-scripts
           npm run build
           printf '%s' "$GITHUB_SHA" > dist/release.txt
+          printf '%s' "$VITE_EDITS_ENABLED" > dist/edits.txt
       - uses: actions/upload-pages-artifact@v4
         with:
           path: src/web/dist

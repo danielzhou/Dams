@@ -130,7 +130,7 @@ func account(tx *sql.Tx, sub string, now time.Time) (quota, error) {
 		return q, e
 	}
 	q.Available = q.Limit - q.Used - q.Reserved
-	q.Platform, e = affordable(tx, now, 1)
+	q.Platform, e = affordable(tx, now, platformHold)
 	return q, e
 }
 func affordable(tx *sql.Tx, now time.Time, bound int) (bool, error) {

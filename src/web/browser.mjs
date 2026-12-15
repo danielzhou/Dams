@@ -48,6 +48,18 @@ try {
       "--versions": () => checkVersions(browser, page, out),
       "--edit-failures": () => checkEditFailures(page),
       "--replacement": () => checkReplacement(page),
+      "--acceptance-journey": async () => {
+        const { checkEditAcceptance } =
+          await import("./acceptance-journey.mjs");
+        await page.goto("http://127.0.0.1:14173/");
+        await page
+          .getByRole("button", { name: "俱乐部网站", exact: true })
+          .click();
+        await page
+          .getByRole("button", { name: "开始创建", exact: true })
+          .click();
+        await checkEditAcceptance(page);
+      },
     };
     assert.ok(checks[mode], "unknown browser test mode");
     await checks[mode]();

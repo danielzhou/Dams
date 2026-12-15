@@ -1,9 +1,9 @@
 # 记住例子与复验 · 设计记忆
 
 ## 状态
-- 当前状态　进行中，P1 待确认
+- 当前状态　暂缓，待 A+B 真实验收和数值工具反馈
 - 关联 Feature　[需求文档](../docs/features/example-replay/requirement.md)
-- 最后更新　2026-12-14
+- 最后更新　2026-12-15
 
 ## 背景与目标
 围绕[已确认的产品方向](../docs/product/brief.md)，本次 MVP 聚焦记住例子与复验。
@@ -35,3 +35,7 @@ B 交付后再复审 C，C 不作为 A、B 的交付前提。
 
 ### 待确认项
 C-Q1、C-Q2，详见 [C](../docs/features/example-replay/requirement.md)。
+
+## 暂缓 C 并优先完成 A+B 真实验收 — 2026-12-15
+
+负责人接受先验证创建和继续修改的真实公网闭环。C 保留为后续候选，数值工具用户反复手工复算同一条规则时再重审单例复验。见 [产品评估](../docs/product/requirement.md#5-mvp-实现盘点与下一轮评估)。

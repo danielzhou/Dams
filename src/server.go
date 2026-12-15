@@ -159,11 +159,12 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("OPTIONS /", s.wrap(s.Origin, nil))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
 		if s.db.Ping() != nil {
 			w.WriteHeader(503)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"release": s.Release, "fixture": s.Demo})
+		json.NewEncoder(w).Encode(map[string]any{"release": s.Release, "fixture": s.Demo, "editsEnabled": !s.DisableEdits})
 	})
 	mux.HandleFunc("POST /v1/identities", s.wrap(s.Origin, s.identify))
 	mux.HandleFunc("POST /v1/sessions", s.wrap(s.Origin, s.session))

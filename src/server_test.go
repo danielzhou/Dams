@@ -266,6 +266,21 @@ func TestCrash(t *testing.T) {
 	check(t, l.begin(job, 1) == fault("BUDGET_EXHAUSTED"))
 }
 
+func TestUnknownPlatformChargesKeepWorstCaseHold(t *testing.T) {
+	s, _, _ := newTest(t)
+	call := prepare(deepseek(), createInput("创建"), "", nil, evidence{})
+	check(t, call.Bound == 324404)
+	for range 3 {
+		job := task{Payer: "platform", ID: rid(), Subject: "a"}
+		must(t, s.begin(job, call.Bound))
+		must(t, s.finish(job, nil, -1))
+	}
+	q, e := s.balance("a")
+	must(t, e)
+	check(t, q.Available == 3 && !q.Platform)
+	check(t, s.begin(task{Payer: "platform", ID: rid(), Subject: "a"}, call.Bound) == fault("BUDGET_EXHAUSTED"))
+}
+
 type transport func(*http.Request) (*http.Response, error)
 
 func (fn transport) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }

@@ -35,6 +35,7 @@ PY
     node browser.mjs
     node browser.mjs --versions
     node browser.mjs --edit-failures
-    node browser.mjs --replacement ;;
+    node browser.mjs --replacement
+    node browser.mjs --acceptance-journey ;;
   *) exit 3 ;;
 esac

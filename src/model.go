@@ -114,7 +114,14 @@ func qwen(workspace string) (model, error) {
 	return model{"qwen", "qwen-plus", "https://" + workspace + ".cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions", "北京"}, nil
 }
 
-// 按已核价的非思考模型、最坏输入和最大输出向上取整。启用前需核定分词上界和费率。
+const (
+	deepSeekContextUpper = 1 << 20
+	generationOutputMax  = 8192
+	// 单位为微美元，按峰值未命中价格向上取整。
+	platformHold = (deepSeekContextUpper*3 + generationOutputMax*12 + 9) / 10
+)
+
+// 按 DeepSeek 所公布的上下文上限预占，避免用字符数估计计费 token。
 func prepare(m model, in input, key string, prev *artifact, v evidence) modelCall {
 	msgs := []map[string]string{{"role": "system", "content": instruction}}
 	if in.Base != nil {
@@ -128,15 +135,14 @@ func prepare(m model, in input, key string, prev *artifact, v evidence) modelCal
 		source, _ := json.Marshal(prev)
 		msgs = append(msgs, map[string]string{"role": "assistant", "content": string(source)}, map[string]string{"role": "user", "content": fmt.Sprintf("Repair the startup %s at %d:%d. Full artifact JSON only.", v.Category, v.Line, v.Column)})
 	}
-	data := map[string]any{"model": m.Name, "messages": msgs, "stream": false, "max_tokens": 8192, "response_format": map[string]string{"type": "json_object"}}
+	data := map[string]any{"model": m.Name, "messages": msgs, "stream": false, "max_tokens": generationOutputMax, "response_format": map[string]string{"type": "json_object"}}
 	if m.ID == "deepseek" {
 		data["thinking"] = map[string]string{"type": "disabled"}
 	} else {
 		data["enable_thinking"] = false
 	}
 	body, _ := json.Marshal(data)
-	bound := cost(len(body)+2048, 8192)
-	return modelCall{m.endpoint, key, body, bound}
+	return modelCall{m.endpoint, key, body, platformHold}
 }
 func cost(prompt, output int) int { return (prompt*3 + output*12 + 9) / 10 }
 

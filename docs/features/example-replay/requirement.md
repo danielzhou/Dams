@@ -1,6 +1,6 @@
 # 需求文档 - example-replay · 记住这个例子
 
-> C · 后续 P1 预备稿，B 交付后复审 · [入口](../../product/brief.md) · [全局 E1–E6](../../product/requirement.md)
+> C · P1 预备稿，负责人确认暂缓 · [入口](../../product/brief.md) · [全局 E1–E8](../../product/requirement.md)
 
 # 1. 需求背景
 
