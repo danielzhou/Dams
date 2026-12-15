@@ -1,0 +1,148 @@
+.rev-nav,
+.rev-actions > div,
+.decision > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.version-label {
+  padding: 6px 10px;
+  background: #e0eee6;
+  color: #11694e;
+  border-radius: 9px;
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.preview-layer {
+  position: absolute;
+  inset: 0;
+  background: white;
+  z-index: 1;
+}
+.preview-layer[hidden] {
+  display: none;
+}
+.rev-actions {
+  background: #eff6f2;
+  border: 1px solid #d5e9df;
+  border-radius: 17px;
+  padding: 14px;
+}
+.compare {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  color: #136e53;
+  font-weight: 600;
+  padding: 4px;
+}
+.rev-actions p {
+  font-size: 13px;
+  color: #45675c;
+  margin: 12px 4px 16px;
+}
+.decision {
+  border: 0;
+  border-radius: 22px;
+  box-shadow: 0 24px 75px #17312833;
+  color: inherit;
+  padding: 26px;
+  width: min(90vw, 450px);
+}
+.decision::backdrop {
+  background: #112a2366;
+  backdrop-filter: blur(5px);
+}
+.decision h2 {
+  font-size: 21px;
+  margin: 0;
+}
+.decision p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #526d65;
+}
+.decision dl {
+  display: grid;
+  grid-template-columns: 75px 1fr;
+  gap: 9px;
+  background: #f2f6f4;
+  font-size: 14px;
+  padding: 15px;
+  border-radius: 12px;
+}
+.decision dt {
+  color: #657d75;
+}
+.decision dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  max-height: 130px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.decision .charge {
+  color: #8a5116;
+}
+.decision > div {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.work aside .error {
+  margin-top: 0;
+}
+.work .composer {
+  padding: 12px;
+}
+.work .composer textarea {
+  height: 66px;
+}
+.work .composer .primary {
+  padding: 10px 13px;
+}
+.work .composer .select {
+  padding: 8px 4px;
+}
+.work .state {
+  margin-top: 10px;
+}
+.work .rev-nav + .conversation {
+  padding-bottom: 7px;
+}
+@media (max-width: 750px) {
+  .work .composer textarea {
+    height: 46px;
+  }
+  .work .rev-nav + .conversation {
+    max-height: 14vh;
+  }
+  .work aside .composer {
+    margin-top: 8px;
+  }
+  .rev-actions {
+    padding: 8px;
+  }
+  .rev-actions p {
+    margin: 4px;
+  }
+  .tools .version-label {
+    font-size: 11px;
+    padding: 4px;
+    margin-right: 3px;
+  }
+  .tools button {
+    padding: 6px;
+  }
+  .work aside:has(.author) .conversation {
+    max-height: 29vh;
+  }
+  .work aside:has(.menu) {
+    overflow: visible;
+  }
+  .work .composer .menu {
+    bottom: auto;
+    top: 0;
+  }
+}

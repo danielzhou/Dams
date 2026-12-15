@@ -1,18 +1,17 @@
+import { Authorization, Composer, type Catalog } from "./Composer";
+import { VersionPanel } from "./VersionPanel";
+import { interrupted, markEdit } from "./versions";
 import { flushSync } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp,
   ArrowLeft,
   ArrowUpRight,
   Check,
-  ChevronDown,
   Code2,
   Coins,
-  Copy,
   Eye,
   GalleryHorizontalEnd,
   Github,
-  KeyRound,
   LayoutGrid,
   LoaderCircle,
   Monitor,
@@ -63,7 +62,7 @@ const samples = [
   },
 ];
 const client = new Client();
-type Catalog = { models: Model[] | null; keyOrigin: string; fixture: boolean };
+
 type Phase =
   | "home"
   | "generating"
@@ -74,6 +73,8 @@ type Phase =
   | "ready"
   | "error";
 export function App() {
+  const [editingBusy, setEditingBusy] = useState(false);
+  const [versionLabel, setVersionLabel] = useState("");
   const [phase, setPhase] = useState<Phase>("home");
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -86,14 +87,12 @@ export function App() {
   const [quota, setQuota] = useState<Quota>();
   const [catalog, setCatalog] = useState<Catalog>();
   const [provider, setProvider] = useState<Model>();
-  const [menu, setMenu] = useState(false);
   const [pair, setPair] = useState("");
   const [code, setCode] = useState(false);
   const [small, setSmall] = useState(false);
   const [proposal, setProposal] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [repaired, setRepaired] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [canStart, setCanStart] = useState(false);
   const [settling, setSettling] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -122,7 +121,12 @@ export function App() {
   };
   useEffect(() => {
     restore()
-      .then((p) => setSaved(p))
+      .then((p) => {
+        setSaved(p);
+        if (p && interrupted(p))
+          setWarning("上次修改未应用，保留最后保存的版本。");
+        markEdit();
+      })
       .catch(() =>
         setWarning("本地存储不可用或记录损坏。可临时试用，无法保证保存。"),
       )
@@ -135,7 +139,8 @@ export function App() {
     };
   }, []);
   function goHome() {
-    if (busySave) return;
+    if (busySave || editingBusy) return;
+    setVersionLabel("");
     if (
       pending &&
       !window.confirm("作品未保存，离开后会丢失本次改动。继续吗？")
@@ -156,7 +161,6 @@ export function App() {
     setPending(undefined);
     setMessages([]);
     setProposal("");
-    setMenu(false);
     setSmall(false);
     setSettling(false);
     locking.current = false;
@@ -167,6 +171,7 @@ export function App() {
     try {
       await save(p, saved?.revision);
       setSaved(p);
+      markEdit();
       setPending(undefined);
       setWarning("");
     } catch (e) {
@@ -235,8 +240,6 @@ export function App() {
     locking.current = true;
     setRepaired(false);
     setConfirm(false);
-    setMenu(false);
-    setCopied(false);
     setErr("");
     setProposal("");
     setActive(undefined);
@@ -356,74 +359,20 @@ export function App() {
     editor.current?.focus();
   }
   const composer = (
-    <div className={"composer " + (home ? "wide" : "")}>
-      <textarea
-        aria-label="描述你的想法"
-        value={text}
-        ref={editor}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={
-          home
-            ? "描述你的想法，例如「做一个可以筛选作品的摄影网站」"
-            : "补充或修改你的需求…"
-        }
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            void submit();
-          }
-        }}
-      />
-      <div className="actions">
-        <button
-          className="select"
-          aria-expanded={menu}
-          onClick={() => setMenu(!menu)}
-        >
-          <Sparkles size={16} />
-          {provider?.model ?? "DeepSeek Flash"}
-          <ChevronDown size={15} />
-        </button>
-        {menu && (
-          <>
-            <div className="dismiss" onClick={() => setMenu(false)} />
-            <div className="menu">
-              <button
-                onClick={() => {
-                  setProvider(undefined);
-                  setMenu(false);
-                }}
-              >
-                平台 DeepSeek {!provider && <Check size={15} />}
-              </button>
-              <div className="sep">个人密钥 · 费用由你承担</div>
-              {catalog?.models?.map((m) => (
-                <button
-                  key={m.provider}
-                  onClick={() => {
-                    setProvider(m);
-                    setMenu(false);
-                  }}
-                >
-                  {m.model} · {m.region}
-                  {provider?.provider === m.provider && <Check size={15} />}
-                </button>
-              ))}
-              {!catalog?.models?.length && <p>暂未开放个人密钥渠道</p>}
-            </div>
-          </>
-        )}
-        <span className="payer">{provider ? "个人付费" : "平台额度"}</span>
-        <button
-          className="primary"
-          disabled={!canStart || !text.trim() || loading}
-          onClick={() => void submit()}
-        >
-          {home ? "开始创建" : "发送"}
-          <ArrowUp size={18} />
-        </button>
-      </div>
-    </div>
+    <Composer
+      {...{
+        home,
+        editor,
+        text,
+        setText,
+        provider,
+        setProvider,
+        catalog,
+        canStart,
+        loading,
+        submit,
+      }}
+    />
   );
   const status = err ? (
     <div className="error" role="alert">
@@ -435,7 +384,11 @@ export function App() {
     <div className={"app " + (home ? "home" : "work")}>
       {home && <Landscape />}
       <header className="nav">
-        <button className="brand" disabled={busySave} onClick={goHome}>
+        <button
+          className="brand"
+          disabled={busySave || editingBusy}
+          onClick={goHome}
+        >
           <Mark />
           Dams
         </button>
@@ -532,106 +485,112 @@ export function App() {
       ) : (
         <main className="workspace">
           <aside>
-            <div className="conversation">
-              <button className="back" disabled={busySave} onClick={goHome}>
-                <ArrowLeft size={16} />
-                返回首页
-              </button>
-              {messages.map((m, i) => (
-                <div key={i} className={m.role}>
-                  {m.role === "assistant" && (
-                    <strong>
-                      <Mark />
-                      Dams
-                    </strong>
-                  )}
-                  {m.text}
-                </div>
-              ))}
-              {loading && (
-                <div className="state">
-                  <LoaderCircle className="spin" size={18} />
-                  {phase === "repair"
-                    ? "正在修复启动错误（1/1）"
-                    : phase === "loading"
-                      ? "正在打开预览"
-                      : "正在生成作品"}
-                </div>
-              )}
-              {phase === "pair" && (
-                <div className="author">
-                  <KeyRound size={19} />
-                  <h3>单次模型授权</h3>
-                  <p>
-                    请将配对码粘贴至独立授权页。仅在该页面输入个人密钥，费用由你承担。
-                  </p>
-                  <code>{pair}</code>
+            {phase === "ready" && saved && !pending && !busySave ? (
+              <VersionPanel
+                project={saved}
+                client={client}
+                frame={frame}
+                refresh={refresh}
+                catalog={catalog}
+                provider={provider}
+                setProvider={setProvider}
+                busy={setEditingBusy}
+                onHome={goHome}
+                onCommit={setSaved}
+                display={(a) => {
+                  setActive(a);
+                  setCode(false);
+                }}
+                label={setVersionLabel}
+                initialRepaired={repaired}
+                initialSettling={settling}
+              />
+            ) : (
+              <>
+                <div className="conversation">
                   <button
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(pair);
-                        setCopied(true);
-                      } catch {
-                        setCopied(false);
-                      }
-                    }}
+                    className="back"
+                    disabled={busySave || editingBusy}
+                    onClick={goHome}
                   >
-                    <Copy size={16} />
-                    {copied ? "已复制" : "复制配对码"}
+                    <ArrowLeft size={16} />
+                    返回首页
                   </button>
-                  <a
-                    href={catalog?.keyOrigin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    打开授权页 <ArrowUpRight size={16} />
-                  </a>
-                </div>
-              )}
-              {phase === "clarify" && proposal && (
-                <button
-                  className="primary"
-                  onClick={() => void submit("接受本地版本：" + proposal)}
-                >
-                  接受此范围
-                </button>
-              )}
-              {status}
-              {repaired && phase === "ready" && (
-                <div className="state">
-                  <Check size={16} />
-                  启动错误已修复 · 1 次
-                </div>
-              )}
-              {phase === "ready" && (
-                <div className="save">
-                  {busySave ? (
-                    "正在保存…"
-                  ) : pending ? (
-                    <>
-                      {warning}
-                      <button onClick={() => persist(pending)}>重试保存</button>
-                    </>
-                  ) : (
-                    <>
-                      <Check size={16} />
-                      已保存在此浏览器
-                    </>
+                  {messages.map((m, i) => (
+                    <div key={i} className={m.role}>
+                      {m.role === "assistant" && (
+                        <strong>
+                          <Mark />
+                          Dams
+                        </strong>
+                      )}
+                      {m.text}
+                    </div>
+                  ))}
+                  {loading && (
+                    <div className="state">
+                      <LoaderCircle className="spin" size={18} />
+                      {phase === "repair"
+                        ? "正在修复启动错误（1/1）"
+                        : phase === "loading"
+                          ? "正在打开预览"
+                          : "正在生成作品"}
+                    </div>
                   )}
-                  {settling && " · 额度待确认"}
+                  {phase === "pair" && (
+                    <Authorization pair={pair} catalog={catalog} />
+                  )}
+                  {phase === "clarify" && proposal && (
+                    <button
+                      className="primary"
+                      onClick={() => void submit("接受本地版本：" + proposal)}
+                    >
+                      接受此范围
+                    </button>
+                  )}
+                  {status}
+                  {repaired && phase === "ready" && (
+                    <div className="state">
+                      <Check size={16} />
+                      启动错误已修复 · 1 次
+                    </div>
+                  )}
+                  {phase === "ready" && (
+                    <div className="save">
+                      {busySave ? (
+                        "正在保存…"
+                      ) : pending ? (
+                        <>
+                          {warning}
+                          <button onClick={() => persist(pending)}>
+                            重试保存
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <Check size={16} />
+                          已保存在此浏览器
+                        </>
+                      )}
+                      {settling && " · 额度待确认"}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-            {["error", "clarify"].includes(phase) && composer}
-            {phase === "ready" && (
-              <button className="back" onClick={goHome} disabled={busySave}>
-                <Sparkles size={16} />
-                创建其他作品
-              </button>
+                {["error", "clarify"].includes(phase) && composer}
+                {phase === "ready" && (
+                  <button className="back" onClick={goHome} disabled={busySave}>
+                    <Sparkles size={16} />
+                    创建其他作品
+                  </button>
+                )}
+              </>
             )}
           </aside>
           <section className="display">
             <div className="tools">
+              {versionLabel && (
+                <span className="version-label">{versionLabel}</span>
+              )}
               <button
                 className={!code ? "chosen" : ""}
                 onClick={() => setCode(false)}

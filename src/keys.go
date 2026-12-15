@@ -52,7 +52,12 @@ func (s *server) intent(sub string, r *http.Request) (any, error) {
 		s.sweep()
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if len(s.pairs) >= 64 {
+		// 每一份授权意图都可能携带整页源码，除条数外还要限制总字节。
+		size := in.sourceBytes()
+		for _, other := range s.pairs {
+			size += other.in.sourceBytes()
+		}
+		if len(s.pairs) >= 64 || size > 4<<20 {
 			return nil, fault("RATE_LIMITED")
 		}
 		if e = s.begin(t, 0); e != nil {
@@ -98,7 +103,7 @@ func (s *server) pair(r *http.Request) (any, error) {
 	g.paired = true
 	s.pairs[s.digest("invoke", token)] = g
 	dest, _ := url.Parse(g.m.endpoint)
-	return map[string]any{"remainingMs": g.until.Sub(s.clock()).Milliseconds(), "token": token, "messages": g.in.Messages, "model": g.m, "host": dest.Host, "fixture": s.Demo}, nil
+	return map[string]any{"baseVersionId": g.t.BaseVersionID, "sourceBytes": g.in.sourceBytes(), "remainingMs": g.until.Sub(s.clock()).Milliseconds(), "token": token, "messages": g.in.Messages, "model": g.m, "host": dest.Host, "fixture": s.Demo}, nil
 }
 
 // 配对票据一经领取就不可重用。参数或容量校验失败也必须结束工作区轮询。
@@ -157,6 +162,10 @@ func (s *server) invoke(r *http.Request) (any, error) {
 	if len(key) < 12 || len(key) > 512 || strings.ContainsAny(key, " \r\n\t") {
 		return reject(bad)
 	}
+	call := prepare(g.m, g.in, key, nil, evidence{})
+	if len(call.Body) > 1<<20 {
+		return reject(fault("LIMIT"))
+	}
 	if e := s.acquire(g.t.Subject, r); e != nil {
 		return reject(e)
 	}
@@ -164,7 +173,7 @@ func (s *server) invoke(r *http.Request) (any, error) {
 	if e := s.consume(g.t.Subject, g.t.ID); e != nil {
 		return nil, e
 	}
-	_, e := s.run(r.Context(), g.t, g.in, prepare(g.m, g.in, key, nil, evidence{}))
+	_, e := s.run(r.Context(), g.t, g.in, call)
 	return map[string]bool{"complete": true}, e
 }
 func (s *server) keys() http.Handler {

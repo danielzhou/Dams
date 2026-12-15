@@ -1,3 +1,4 @@
+import { pack, type Version, type History } from "./versions";
 export type Message = { role: "user" | "assistant"; text: string };
 export type Artifact = {
   title: string;
@@ -10,6 +11,7 @@ export type Artifact = {
   sha256: string;
 };
 export type Project = {
+  history?: History;
   projectId: string;
   revision: string;
   savedAt: number;
@@ -18,6 +20,9 @@ export type Project = {
 };
 export type Failure = { category: string; line: number; column: number };
 export type Answer = {
+  projectId?: string;
+  baseVersionId?: string;
+  baseRevision?: string;
   kind: "clarify" | "scope" | "artifact";
   question?: string;
   limitation?: string;
@@ -97,21 +102,34 @@ export async function digest(a: Artifact) {
     .map((x) => x.toString(16).padStart(2, "0"))
     .join("");
 }
-const crypt = (s: Pick<Snapshot, "revision" | "iv">) => ({
+const crypt = (s: Pick<Snapshot, "revision" | "iv" | "version">) => ({
   name: "AES-GCM",
   iv: s.iv,
-  additionalData: encode(dbName + ":" + s.revision),
+  additionalData: encode(
+    dbName + (s.version === 2 ? ":v2:" : ":") + s.revision,
+  ),
 });
+export async function checkBase(p: Project) {
+  const record = await slot<Snapshot>("current");
+  if (!record || record.revision !== p.revision) throw Error("STORE_CONFLICT");
+}
+export const editsEnabled = import.meta.env.VITE_EDITS_ENABLED !== "0";
 export async function save(project: Project, base?: string) {
+  if (project.history && (!editsEnabled || project.history.damaged))
+    throw Error("HISTORY_CORRUPT");
+  const { projectId, revision, savedAt, history } = project;
+  const value = history
+    ? { projectId, revision, savedAt, ...history }
+    : project;
   const meta = {
     revision: project.revision,
     iv: crypto.getRandomValues(new Uint8Array(12)),
-    version: 1,
+    version: history ? 2 : 1,
   };
   const data = await crypto.subtle.encrypt(
     crypt(meta),
     await encryptionKey(),
-    encode(JSON.stringify(project)),
+    encode(JSON.stringify(value)),
   );
   await transaction<void>((store, done) => {
     const get = store.get("current");
@@ -129,21 +147,78 @@ export async function restore() {
   const record = await slot<Snapshot>("current");
   if (!record) return;
   const k = await slot<CryptoKey>("key");
-  if (!k || record.version !== 1) throw Error("STORE_CONFLICT");
+  if (!k || ![1, 2].includes(record.version)) throw Error("STORE_CONFLICT");
   const plain = await crypto.subtle.decrypt(crypt(record), k, record.data);
-  const p: Project = JSON.parse(new TextDecoder().decode(plain));
+  const p = JSON.parse(new TextDecoder().decode(plain));
+  if (p.revision !== record.revision || !p.projectId)
+    throw Error("INVALID_ARTIFACT");
+  if (record.version === 1) {
+    if (!(await validArtifact(p.artifact)) || !validMessages(p.messages))
+      throw Error("INVALID_ARTIFACT");
+    return p as Project;
+  }
+  const { current, previous, nextNumber } = p as History;
   if (
-    p.revision !== record.revision ||
-    p.artifact.formatVersion !== 1 ||
-    p.artifact.sha256 !== (await digest(p.artifact))
+    !(await validVersion(current)) ||
+    !Number.isSafeInteger(nextNumber) ||
+    nextNumber <= current.number
   )
     throw Error("INVALID_ARTIFACT");
-  return p;
+  if (
+    previous &&
+    (!(await validVersion(previous)) ||
+      previous.number >= nextNumber ||
+      previous.number === current.number ||
+      previous.versionId === current.versionId)
+  ) {
+    return pack(p.projectId, p.revision, p.savedAt, {
+      current,
+      nextNumber,
+      damaged: true,
+    });
+  }
+  return pack(p.projectId, p.revision, p.savedAt, {
+    current,
+    previous,
+    nextNumber,
+  });
+}
+
+function validMessages(ms: Message[]) {
+  return (
+    Array.isArray(ms) &&
+    ms.every(
+      (x) =>
+        x &&
+        (x.role === "assistant" || x.role === "user") &&
+        typeof x.text === "string",
+    )
+  );
+}
+async function validArtifact(a: Artifact) {
+  return (
+    a?.formatVersion === 1 &&
+    !!a.artifactId &&
+    [a.html, a.css, a.js, a.summary, a.title].every(
+      (x) => typeof x === "string",
+    ) &&
+    a.sha256 === (await digest(a))
+  );
+}
+async function validVersion(v: Version) {
+  return (
+    Number.isSafeInteger(v?.number) &&
+    v.number > 0 &&
+    v.versionId === v.artifact?.artifactId &&
+    validMessages(v.messages) &&
+    (await validArtifact(v.artifact))
+  );
 }
 
 const api = (
   import.meta.env.VITE_API_ORIGIN ||
-  (location.hostname === "127.0.0.1" || location.hostname === "localhost"
+  (globalThis.location?.hostname === "127.0.0.1" ||
+  globalThis.location?.hostname === "localhost"
     ? "http://127.0.0.1:8080"
     : "")
 ).replace(/\/$/, "");
@@ -162,7 +237,7 @@ export class Client {
       !api ||
       (!api.startsWith("https://") &&
         !(
-          ["localhost", "127.0.0.1"].includes(location.hostname) &&
+          ["localhost", "127.0.0.1"].includes(globalThis.location?.hostname) &&
           ["http://127.0.0.1:8080", "http://127.0.0.1:18080"].includes(api)
         ))
     )
@@ -266,8 +341,15 @@ export class Client {
 }
 export function errorText(err: unknown) {
   const dict: Record<string, string> = {
+    SENSITIVE_INPUT: "源码或修改要求中可能含有密钥或个人信息，已停止发送。",
     INVALID_INPUT: "请检查描述长度，移除密钥和个人信息后再试。",
-    LIMIT: "描述过长，请精简内容。",
+    LIMIT: "输入或当前源码超过限制，请精简内容。原项目仍保留。",
+    BASE_MISMATCH: "当前作品摘要不一致，请重新打开。",
+    EDITS_DISABLED: "当前服务尚未开放改版，可以继续查看已保存作品。",
+    CONSENT_REQUIRED: "需确认源码发送范围后才能继续。",
+    HISTORY_CORRUPT: "历史记录损坏，当前版本仅可查看。",
+    NO_HISTORY: "没有上一版本。",
+    KEY_CONFLICT: "请求内容已变化，请重新确认。",
     SESSION_EXPIRED: "身份已失效，请重新打开页面。",
     ORIGIN_DENIED: "当前站点未授权。",
     RATE_LIMITED: "请求较多，请稍后再试。",

@@ -60,7 +60,7 @@ def start(fixture):
         env["DAMS_FIXTURE"] = "local-only"
         args += ["-test.run=^TestLocalStudio$", "-test.v", "-test.timeout=0"]
     else:
-        for key in ("DAMS_SECRET", "DEEPSEEK_API_KEY", "DAMS_VERIFIED_RATES"):
+        for key in ("DAMS_SECRET", "DEEPSEEK_API_KEY", "DAMS_VERIFIED_RATES", "DAMS_EDITS_ENABLED"):
             env[key] = cfg.get(key, "")
         env.update(STUDIO_ORIGIN="http://127.0.0.1:4173", APP_PORT="8080",
                    DAMS_DB=str(run_dir / "local.sqlite"),RELEASE="local")

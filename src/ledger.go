@@ -22,6 +22,7 @@ type ledger struct {
 	clock func() time.Time
 }
 type task struct {
+	binding
 	Subject, ID, Digest, Payer, Provider, Model, Day, State, Artifact, Hash string
 	Attempt                                                                 int
 	Expires                                                                 int64
@@ -41,6 +42,8 @@ CREATE TABLE IF NOT EXISTS requests (
  subject TEXT, id TEXT, digest TEXT, payer TEXT, provider TEXT, model TEXT,
  day TEXT, state TEXT, attempt INTEGER, artifact TEXT DEFAULT '', hash TEXT DEFAULT '',
  expires INTEGER, PRIMARY KEY(subject,id));
+CREATE TABLE IF NOT EXISTS edit_bases(
+ subject TEXT,id TEXT,project TEXT NOT NULL,version TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(subject,id));
 CREATE INDEX IF NOT EXISTS user_day ON requests(subject,day,payer,state);
 CREATE INDEX IF NOT EXISTS expiry ON requests(expires);
 CREATE TABLE IF NOT EXISTS attempts (
@@ -87,6 +90,7 @@ func (l *ledger) clean() error {
 			val any
 		}{
 			{"DELETE FROM attempts WHERE day<?", cutoff.Format(time.DateOnly)},
+			{"DELETE FROM edit_bases WHERE (subject,id) IN (SELECT subject,id FROM requests WHERE expires<?)", cutoff.Unix()},
 			{"DELETE FROM requests WHERE expires<?", cutoff.Unix()},
 			{"DELETE FROM limits WHERE bucket<?", now.Unix()/60 - 2},
 			{"DELETE FROM subjects WHERE last_seen<?", now.AddDate(0, 0, -90).Unix()}} {
@@ -146,8 +150,9 @@ type querier interface{ QueryRow(string, ...any) *sql.Row }
 func find(db querier, sub, id string) (t task, e error) {
 	t.Subject = sub
 	t.ID = id
-	e = db.QueryRow(`SELECT digest,payer,provider,model,day,state,attempt,artifact,hash,expires
- FROM requests WHERE subject=? AND id=?`, sub, id).Scan(&t.Digest, &t.Payer, &t.Provider, &t.Model, &t.Day, &t.State, &t.Attempt, &t.Artifact, &t.Hash, &t.Expires)
+	e = db.QueryRow(`SELECT digest,payer,provider,model,day,state,attempt,artifact,hash,expires,
+ coalesce(project,''),coalesce(version,''),coalesce(revision,'')
+ FROM requests LEFT JOIN edit_bases USING(subject,id) WHERE subject=? AND id=?`, sub, id).Scan(&t.Digest, &t.Payer, &t.Provider, &t.Model, &t.Day, &t.State, &t.Attempt, &t.Artifact, &t.Hash, &t.Expires, &t.ProjectID, &t.BaseVersionID, &t.BaseRevision)
 	return
 }
 func hold(tx *sql.Tx, t task, now time.Time, bound int) error {
@@ -187,6 +192,11 @@ func (l *ledger) begin(t task, bound int) error {
 			}
 			state = "running"
 		}
+		if t.BaseRevision != "" {
+			if _, e = tx.Exec("INSERT INTO edit_bases VALUES(?,?,?,?,?)", t.Subject, t.ID, t.ProjectID, t.BaseVersionID, t.BaseRevision); e != nil {
+				return e
+			}
+		}
 		_, e = tx.Exec(`INSERT INTO requests(subject,id,digest,payer,provider,model,day,state,attempt,expires)
  VALUES(?,?,?,?,?,?,?,?,0,?)`, t.Subject, t.ID, t.Digest, t.Payer, t.Provider, t.Model, now.Format(time.DateOnly), state, now.Unix()+180)
 		return e
@@ -194,6 +204,7 @@ func (l *ledger) begin(t task, bound int) error {
 }
 
 type evidence struct {
+	binding
 	ArtifactID string `json:"artifactId"`
 	Hash       string `json:"sha256"`
 	Attempt    int    `json:"attempt"`
@@ -204,7 +215,7 @@ type evidence struct {
 }
 
 func (v evidence) matches(t task) bool {
-	return t.Payer == "platform" && t.Attempt == v.Attempt && v.ArtifactID != "" && t.Artifact == v.ArtifactID && t.Hash == v.Hash
+	return v.binding == t.binding && t.Payer == "platform" && t.Attempt == v.Attempt && v.ArtifactID != "" && t.Artifact == v.ArtifactID && t.Hash == v.Hash
 }
 func (l *ledger) outcome(sub, id string, v evidence) error {
 	state := "released"

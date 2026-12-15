@@ -18,6 +18,7 @@ jobs:
       - name: Build static workspace only
         working-directory: src/web
         env:
+          VITE_EDITS_ENABLED: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
           VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
         run: |
           set -euo pipefail

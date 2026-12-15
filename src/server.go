@@ -21,7 +21,7 @@ import (
 type config struct {
 	Origin, KeyOrigin, Secret, PlatformKey, Release string
 	Models                                          []model
-	Demo                                            bool
+	Demo, DisableEdits                              bool
 }
 type cacheItem struct {
 	t       task
@@ -71,7 +71,7 @@ func bearer(r *http.Request) string {
 }
 
 var codes = map[fault]int{
-	bad: 400, "ORIGIN_DENIED": 403, "SESSION_EXPIRED": 401, "LIMIT": 413, "PROVIDER_DISABLED": 403,
+	bad: 400, "CONSENT_REQUIRED": 403, "EDITS_DISABLED": 403, "BASE_MISMATCH": 409, "ORIGIN_DENIED": 403, "SESSION_EXPIRED": 401, "LIMIT": 413, "PROVIDER_DISABLED": 403,
 	"DUPLICATE": 409, "KEY_CONFLICT": 409, "STALE_ATTEMPT": 409, "IN_PROGRESS": 409, "RESULT_UNAVAILABLE": 409,
 	"INTENT_EXPIRED": 410, "GENERATION_REFUSED": 422, "PROVIDER_AUTH_FAILED": 422,
 	"RATE_LIMITED": 429, "BUDGET_EXHAUSTED": 429, "PERSONAL_QUOTA_EXHAUSTED": 429,
@@ -87,12 +87,19 @@ func publicErr(e error) fault {
 	}
 	return offline
 }
+func editRoute(r *http.Request) bool {
+	return r.Pattern == "POST /v1/edits" || r.Pattern == "POST /v1/key-intents/edits"
+}
 func read(r *http.Request, dst any) error {
-	body, e := io.ReadAll(io.LimitReader(r.Body, 32769))
+	limit := 32768
+	if editRoute(r) {
+		limit = 1 << 20
+	}
+	body, e := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
 	if e != nil {
 		return bad
 	}
-	if len(body) > 32768 {
+	if len(body) > limit {
 		return fault("LIMIT")
 	}
 	return strict(body, dst)
@@ -171,9 +178,11 @@ func (s *server) api() http.Handler {
 	}
 	private("GET /v1/quota", func(id string, _ *http.Request) (any, error) { return s.remaining(id) })
 	private("GET /v1/providers", func(id string, _ *http.Request) (any, error) {
-		return map[string]any{"models": s.Models, "keyOrigin": s.KeyOrigin, "fixture": s.Demo}, nil
+		return map[string]any{"models": s.Models, "keyOrigin": s.KeyOrigin, "fixture": s.Demo, "editsAvailable": !s.DisableEdits}, nil
 	})
 	private("POST /v1/generations", s.create)
+	private("POST /v1/edits", s.create)
+	private("POST /v1/key-intents/edits", s.intent)
 	private("POST /v1/generations/{id}/outcome", s.report)
 	private("POST /v1/generations/{id}/repair", s.fix)
 	private("GET /v1/generations/{id}", func(id string, r *http.Request) (any, error) { return s.result(id, r.PathValue("id")) })
@@ -215,7 +224,11 @@ func (s *server) acquire(sub string, r *http.Request) error {
 	}
 	// 每分钟按用户主动创建计数。自动修复仍占来源、并发、总次数和费用。
 	if !strings.HasSuffix(r.URL.Path, "/repair") {
-		if e := s.allow("sub:"+r.Pattern+":"+sub, 3); e != nil {
+		bucket := r.Pattern
+		if bucket == "POST /v1/edits" {
+			bucket = "POST /v1/generations"
+		}
+		if e := s.allow("sub:"+bucket+":"+sub, 3); e != nil {
 			return e
 		}
 	}
@@ -229,12 +242,20 @@ func (s *server) acquire(sub string, r *http.Request) error {
 func (s *server) parse(sub string, r *http.Request, payer string) (task, input, error) {
 	t := task{Subject: sub, ID: r.Header.Get("Idempotency-Key"), Payer: payer}
 	var in input
+	if editRoute(r) && s.DisableEdits {
+		return t, in, fault("EDITS_DISABLED")
+	}
 	if e := read(r, &in); e != nil {
 		return t, in, e
 	}
 	if !in.valid() || !uuidPattern.MatchString(t.ID) {
 		return t, in, bad
 	}
+	base, err := in.bind(editRoute(r))
+	if err != nil {
+		return t, in, err
+	}
+	t.binding = base
 	if payer == "platform" {
 		if in.Model != "" || in.Provider != "" {
 			return t, in, bad
@@ -314,6 +335,9 @@ func (s *server) create(sub string, r *http.Request) (any, error) {
 	}
 	defer func() { <-s.slots }()
 	call := prepare(deepseek(), in, s.PlatformKey, nil, evidence{})
+	if len(call.Body) > 1<<20 {
+		return nil, fault("LIMIT")
+	}
 	if e = s.begin(t, call.Bound); e != nil {
 		if e == fault("DUPLICATE") {
 			return s.result(sub, t.ID)
@@ -335,6 +359,7 @@ func (s *server) run(ctx context.Context, t task, in input, call modelCall) (any
 		}
 		a = answer{}
 	}
+	a.binding = t.binding
 	a.Request = t.ID
 	a.Attempt = t.Attempt
 	record := cacheItem{t: t, answer: a}
@@ -391,7 +416,7 @@ func (s *server) fix(sub string, r *http.Request) (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	if t.Payer != "platform" {
+	if t.Payer != "platform" || v.binding != t.binding {
 		return nil, fault("STALE_ATTEMPT")
 	}
 	if t.Attempt == 1 {
@@ -428,6 +453,9 @@ func (s *server) fix(sub string, r *http.Request) (any, error) {
 	}
 	defer func() { <-s.slots }()
 	call := prepare(deepseek(), item.input, s.PlatformKey, item.answer.Artifact, v)
+	if len(call.Body) > 1<<20 {
+		return release(fault("LIMIT"))
+	}
 	if e = s.repair(sub, id, v, call.Bound); e != nil {
 		if e == fault("BUDGET_EXHAUSTED") {
 			return release(e)

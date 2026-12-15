@@ -72,7 +72,14 @@ el("pair").onclick = async () => {
           : "请核对工作空间 ID";
       };
     }
-    el("prompt").textContent = g.messages.map((m) => m.text).join("\n");
+    el("prompt").textContent =
+      (g.baseVersionId
+        ? "改版 · 当前源码 " +
+          g.sourceBytes +
+          " 字节 · 基准 " +
+          g.baseVersionId.slice(0, 8) +
+          "\n"
+        : "") + g.messages.map((m) => m.text).join("\n");
     el("status").textContent = g.fixture ? "测试模式，仅可使用合成密钥。" : "";
     expiry = setTimeout(
       () => {

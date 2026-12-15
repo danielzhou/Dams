@@ -43,6 +43,27 @@ func (f *fixture) generate(ctx context.Context, c modelCall) (answer, int, error
 		a.JS = "missingFunction()"
 	case text == "policy":
 		a.JS = "fetch('https://example.invalid')"
+	case len(payload.Messages) > 3 && strings.Contains(payload.Messages[0].Content, editInstruction):
+		var base editBase
+		if json.Unmarshal([]byte(payload.Messages[1].Content), &base) != nil {
+			return answer{}, -1, invalid
+		}
+		a.HTML, a.CSS, a.JS, a.Title = base.HTML, base.CSS, base.JS, base.Title
+		a.Summary = "已基于当前版生成候选，请试用后决定是否采用。"
+		if strings.Contains(text, "周三") && !strings.Contains(a.JS, "周三晚上") {
+			a.HTML = strings.Replace(a.HTML, "<button>周日</button>", "<button>周日</button><button>周三</button>", 1)
+			a.JS = strings.Replace(a.JS, "]];let day", "],['周三晚上','周三晚场','下班后来一起打球。']];let day", 1)
+		}
+		if strings.Contains(text, "白色") || strings.Contains(text, "白底") {
+			a.CSS += "body{background:#fff}"
+		}
+		if strings.Contains(text, "蓝色") {
+			a.CSS += "body{background:#d8ebff}"
+		}
+		if strings.Contains(text, "标题") {
+			a.HTML = strings.Replace(a.HTML, base.Title, "球友俱乐部", 1)
+			a.Title = "球友俱乐部"
+		}
 	case strings.Contains(text, "看板"):
 		a.Title = "任务看板"
 		a.Summary = "可以新增任务、移动状态和隐藏已完成事项。"

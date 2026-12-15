@@ -6,6 +6,10 @@ export default defineConfig({
       provider: "v8",
       include: [
         "App.tsx",
+        "Composer.tsx",
+        "VersionPanel.tsx",
+        "versions.ts",
+        "edit.ts",
         "core.ts",
         "preview.ts",
         "Landscape.tsx",

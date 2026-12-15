@@ -20,6 +20,7 @@ func validOrigin(raw string) bool {
 }
 func fromEnv() (config, error) {
 	cfg := config{Origin: os.Getenv("STUDIO_ORIGIN"), Secret: os.Getenv("DAMS_SECRET"), Release: os.Getenv("RELEASE"), KeyOrigin: os.Getenv("KEY_ORIGIN")}
+	cfg.DisableEdits = os.Getenv("DAMS_EDITS_ENABLED") != "1"
 	if !validOrigin(cfg.Origin) || len(cfg.Secret) < 32 {
 		return cfg, errors.New("check STUDIO_ORIGIN and DAMS_SECRET")
 	}

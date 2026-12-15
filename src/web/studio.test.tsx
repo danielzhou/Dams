@@ -44,6 +44,25 @@ const request = vi.fn(async (url: string, options: RequestInit) => {
   if (path === "sessions") value = { token: "short" };
   if (path === "quota" || path.endsWith("outcome")) value = q;
   if (path === "providers") value = { models: [], fixture: true };
+  if (path === "edits") {
+    const data = JSON.parse(String(options.body));
+    const result = {
+      ...a,
+      artifactId: crypto.randomUUID(),
+      title: "新版",
+      html: "<main>新版</main>",
+    };
+    result.sha256 = await digest(result);
+    value = {
+      kind: "artifact",
+      requestId: (options.headers as Record<string, string>)["Idempotency-Key"],
+      attempt: 0,
+      artifact: result,
+      projectId: data.projectId,
+      baseRevision: data.base.revision,
+      baseVersionId: data.base.versionId,
+    };
+  }
   if (path === "generations" || path.endsWith("repair")) {
     const input = JSON.parse(String(options.body));
     const text = input.messages?.at(-1)?.text;
@@ -242,4 +261,96 @@ it("按 Unicode 码点限制输入，非 BMP 字符不重复计数", async () =>
   await type("🏸".repeat(4000));
   await click("开始创建");
   expect(mount).toHaveBeenCalledTimes(1);
+});
+
+async function openSaved() {
+  await save({
+    projectId: crypto.randomUUID(),
+    revision: crypto.randomUUID(),
+    messages: [{ role: "user", text: "原始描述" }],
+    savedAt: 1,
+    artifact: a,
+  });
+  await render();
+  await click("继续上次项目");
+}
+async function tryEdit() {
+  await type("改变背景");
+  await click("修改");
+  await click("同意并发送");
+  await act(pause);
+}
+const editCount = () =>
+  request.mock.calls.filter(([url]) => url.endsWith("/edits")).length;
+it("拒绝授权不发送，试用和放弃均不覆盖当前版", async () => {
+  await openSaved();
+  const before = editCount();
+  await type("改变背景");
+  await click("修改");
+  expect(document.body.textContent).toContain("确认发送当前版源码");
+  await click("取消");
+  expect(editCount()).toBe(before);
+  await tryEdit();
+  expect(document.body.textContent).toContain("候选 V2");
+  expect((await restore())!.artifact.title).toBe("球局");
+  await click("对照当前版");
+  await click("查看候选版");
+  await click("放弃候选");
+  await click("确认放弃");
+  expect((await restore())!.artifact.title).toBe("球局");
+  expect(editCount()).toBe(before + 1);
+});
+it("采用后预览历史与恢复，恢复无需模型", async () => {
+  await openSaved();
+  const before = editCount();
+  await tryEdit();
+  await click("采用此版");
+  expect((await restore())!.artifact.title).toBe("新版");
+  await click("上一版");
+  await click("恢复此版");
+  await click("取消");
+  expect((await restore())!.artifact.title).toBe("新版");
+  await click("恢复此版");
+  await click("确认恢复");
+  expect((await restore())!.artifact.title).toBe("球局");
+  expect(editCount()).toBe(before + 1);
+});
+it("试用后另一个标签已更新，采用不得覆盖", async () => {
+  await openSaved();
+  await tryEdit();
+  const old = (await restore())!;
+  await save({ ...old, revision: "new-tab" }, old.revision);
+  await click("采用此版");
+  expect(document.body.textContent).toContain("另一标签页");
+  expect((await restore())!.revision).toBe("new-tab");
+});
+it("改版失败留在当前版，可以重试，重复失败不进入候选", async () => {
+  await openSaved();
+  vi.mocked(mount).mockResolvedValue({ category: "Empty", line: 0, column: 0 });
+  await tryEdit();
+  expect(document.body.textContent).toContain("未能启动");
+  expect((await restore())!.artifact.title).toBe("球局");
+});
+
+it("编辑响应晚到时基准已更新，不挂载也不确认扣次", async () => {
+  await openSaved();
+  await type("旧标签修改");
+  await click("修改");
+  const old = (await restore())!;
+  const before = request.mock.calls.filter(([url]) =>
+    url.endsWith("/outcome"),
+  ).length;
+  const normal = request.getMockImplementation()!;
+  request.mockImplementationOnce(async (url, init) => {
+    const res = await normal(url, init);
+    await save({ ...old, revision: "another-tab" }, old.revision);
+    return res;
+  });
+  await click("同意并发送");
+  expect(document.body.textContent).toContain("另一标签页");
+  expect(mount).toHaveBeenCalledTimes(1);
+  expect(
+    request.mock.calls.filter(([url]) => url.endsWith("/outcome")).length,
+  ).toBe(before);
+  expect((await restore())!.revision).toBe("another-tab");
 });

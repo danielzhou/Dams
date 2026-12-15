@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -36,10 +35,12 @@ type message struct {
 	Text string `json:"text"`
 }
 type input struct {
-	Project  string    `json:"projectId"`
-	Messages []message `json:"messages"`
-	Provider string    `json:"provider,omitempty"`
-	Model    string    `json:"model,omitempty"`
+	Base           *editBase `json:"base,omitempty"`
+	SourceApproved bool      `json:"sourceApproved,omitempty"`
+	Project        string    `json:"projectId"`
+	Messages       []message `json:"messages"`
+	Provider       string    `json:"provider,omitempty"`
+	Model          string    `json:"model,omitempty"`
 }
 type artifact struct {
 	ID      string `json:"artifactId,omitempty"`
@@ -52,6 +53,7 @@ type artifact struct {
 	Hash    string `json:"sha256,omitempty"`
 }
 type answer struct {
+	binding
 	Request    string    `json:"requestId,omitempty"`
 	Kind       string    `json:"kind"`
 	Artifact   *artifact `json:"artifact,omitempty"`
@@ -115,6 +117,10 @@ func qwen(workspace string) (model, error) {
 // 按已核价的非思考模型、最坏输入和最大输出向上取整。启用前需核定分词上界和费率。
 func prepare(m model, in input, key string, prev *artifact, v evidence) modelCall {
 	msgs := []map[string]string{{"role": "system", "content": instruction}}
+	if in.Base != nil {
+		msgs[0]["content"] += editInstruction
+		msgs = append(msgs, map[string]string{"role": "user", "content": in.Base.context()}, map[string]string{"role": "assistant", "content": "I will use this as the current page."})
+	}
 	for _, x := range in.Messages {
 		msgs = append(msgs, map[string]string{"role": x.Role, "content": x.Text})
 	}
@@ -203,7 +209,7 @@ func strict(b []byte, obj any) error {
 	return nil
 }
 func validate(a *answer, key string) bool {
-	if a.Request != "" || a.Attempt != 0 {
+	if a.Request != "" || a.Attempt != 0 || a.binding != (binding{}) {
 		return false
 	}
 	for _, s := range []string{a.Question, a.Limitation, a.Proposal} {
@@ -236,7 +242,7 @@ func validate(a *answer, key string) bool {
 			return false
 		}
 		// 以原始字符串字节计算，避免 Go 和浏览器对 HTML 的 JSON 转义差异。
-		p.Hash = fmt.Sprintf("%x", sha256.Sum256([]byte(p.HTML+"\x00"+p.CSS+"\x00"+p.JS)))
+		p.Hash = sourceHash(p.HTML, p.CSS, p.JS)
 		p.ID = random(16)
 		p.Format = 1
 		return true
