@@ -9,62 +9,37 @@
 - 在 DNS 给 API 域添加指向 Lighthouse 公网地址的 A 记录。授权域经批准后单独配置。实例在中国内地时，先核对这些域名的备案或接入备案状态。Lighthouse 防火墙开放业务 TCP 443，远程运维按既有来源规则保留。Go 的 8080、8081 只监听环回。[腾讯云备案要求](https://cloud.tencent.com/document/product/243/19630) · [腾讯云 HTTPS 与防火墙检查](https://cloud.tencent.com/document/product/400/53650)
 - 下文主机操作以 Linux、systemd 用户服务及普通部署用户为例。在已有 Nginx/Caddy 的主机复用其 443 入口。Ubuntu/Debian 安装 Caddy 可按[官方安装说明](https://caddyserver.com/docs/install)执行。Go 需 1.26 或更高，构建需 CGO、C 编译器；备份需 `age` 和支持 `sqlite3.Connection.serialize` 的 Python。
 
-在 **Lighthouse 的普通部署用户** 下准备。下列命令假定首次克隆，后续在同一专用检出更新固定 SHA。
+**交付方式固定为主机拉源码构建。** Lighthouse 的 Linux 普通部署账号从公开仓库检出人工确认的提交，`deploy-dams.sh` 在该主机上用 Go 和 C 编译器构建含 SQLite CGO 的二进制。GitHub Actions 自己构建静态前端。两边核对同一个完整提交 SHA，本机用于提交评审、生成备份密钥与验收。
+
+### 首次检出与初始化（Lighthouse）
+
+从腾讯云控制台登录主机，在普通部署账号的 Bash 会话执行。初次评审合入后，从 GitHub 复制送测提交的完整 SHA。安装 Go 1.26 或更高的稳定版。Ubuntu/Debian 缺基础工具时，可按实际系统安装 `git build-essential curl python3 age openssl util-linux`。Go 依赖也在 Lighthouse 按 `go.mod` 和 `go.sum` 下载校验，主机要能访问已配置的 Go 模块源。
 
 ```bash
-go version
-go env CGO_ENABLED
-cc --version
-python3 -c 'import sqlite3; assert hasattr(sqlite3.Connection, "serialize")'
-age --version
-
 git clone https://github.com/danielzhou/Dams.git "$HOME/dams-deploy"
 cd "$HOME/dams-deploy"
 git fetch origin
-read -r -p "输入已评审的完整提交 SHA: " RELEASE
-git switch --detach "$RELEASE"
-git status --short
-export RELEASE
-
-install -d -m 700 "$HOME/.config/dams" "$HOME/.local/share/dams/releases" \
-  "$HOME/.local/share/dams/data" "$HOME/.local/share/dams/backup"
-install -d -m 755 "$HOME/.config/systemd/user"
-export DAMS_INSTALL="$HOME/.local/share/dams/releases"
-export DAMS_BACKUP_DIR="$HOME/.local/share/dams/backup"
-export DAMS_SERVICE_ENV="$HOME/.config/dams/.env"
-
-if [[ ! -e "$DAMS_SERVICE_ENV" ]]; then
-  (
-    umask 077
-    sed '/^DAMS_SECRET=$/d' deploy/lighthouse.env.example > "$DAMS_SERVICE_ENV"
-    printf 'DAMS_SECRET=%s\n' "$(openssl rand -hex 32)" >> "$DAMS_SERVICE_ENV"
-  )
-fi
-"${EDITOR:-vi}" "$DAMS_SERVICE_ENV"
-
-if [[ ! -e "$HOME/.config/systemd/user/dams.service" ]]; then
-  install -m 644 deploy/dams.service "$HOME/.config/systemd/user/dams.service"
-else
-  diff -u "$HOME/.config/systemd/user/dams.service" deploy/dams.service
-fi
-systemctl --user daemon-reload
-sudo loginctl enable-linger "$(id -un)"
+read -r -p "粘贴 GitHub 上已评审的完整提交 SHA: " DAMS_RELEASE_SHA
+git switch --detach "$DAMS_RELEASE_SHA"
+bash scripts/deploy-lighthouse.sh prepare
 ```
 
-如服务文件已有差异，先人工合入仓库 unit 中的版本指针、环境文件与超时配置。首次部署成功后，用 `systemctl --user enable dams.service` 持久化开机启用。
+`prepare` 创建数据与发布目录、用户服务单元、受保护的配置文件，并在首次生成稳定签名密钥。重新执行会沿用已有文件。如果用户级服务要在退出会话后继续运行，管理员在 Lighthouse 一次性执行 `sudo loginctl enable-linger "$(id -un)"`，参数为部署账号。
 
 ### 服务端 .env
 
 | 字段 | 第一轮基础设施验收 |
 |---|---|
 | `STUDIO_ORIGIN` | Pages 的 HTTPS origin，例如 `https://danielzhou.github.io` |
-| `DAMS_DB` | 按实际用户填写绝对路径，如 `/home/ubuntu/.local/share/dams/data/dams.sqlite`，升级和回退都指向同一账本 |
+| `DAMS_DB` | `prepare` 填入部署账号持久目录的绝对路径，升级和回退都指向同一账本 |
 | `APP_PORT`、`DAMS_SECRET` | 端口 8080。沿用初始化生成的密钥，后续部署保持稳定 |
 | `DEEPSEEK_API_KEY`、`DAMS_VERIFIED_RATES` | 首次留空和 0。确认真实模型预算后在此私有文件填平台 Key，将费率开关改为 1 |
 | `DAMS_EDITS_ENABLED` | 首次 0，浏览器兼容读制品先就位。进入 B 的线上验收时改为 1 |
 | `KEY_ORIGIN`、`BYOK_APPROVED`、`QWEN_WORKSPACE` | 首次均留空。仅在渠道取得明确准入后填写 |
 
 每次部署复制这份私有文件到该次激活的版本目录，旧目录和密钥文件都由同一部署用户保护。GitHub 变量只填 API origin 和改版开关。平台 Key、匿名服务密钥及个人 Key 均留在各自授权路径。
+
+主机的两个配置文件使用普通 `KEY=value`，值不加引号，行内不加空格或注释；注释放独立行。仓库保留[运行模板](../../deploy/lighthouse.env.example)和[部署模板](../../deploy/lighthouse-operator.env.example)。
 
 ### HTTPS 反代
 
@@ -93,12 +68,11 @@ dams-keys.example.com {
 }
 ```
 
-由你对当前代理配置先执行校验，再重载。Caddy 主机示例，`DAMS_CADDYFILE` 填正在使用的配置路径。
+Caddy 已启用本机管理 API 时，把站点块加入现有配置，然后由部署人员手动调用脚本。脚本先校验，再使用同一文件平滑重载。若主机已有不同代理，沿用其现有的站点发布流程。[Caddy 命令行说明](https://caddyserver.com/docs/command-line#caddy-reload)
 
 ```bash
-read -r -p "输入 Caddy 正在使用的配置文件路径: " DAMS_CADDYFILE
-sudo caddy validate --config "$DAMS_CADDYFILE" --adapter caddyfile
-sudo systemctl reload caddy
+read -r -p "输入当前 Caddyfile 的绝对路径: " DAMS_CADDYFILE
+bash scripts/deploy-lighthouse.sh proxy "$DAMS_CADDYFILE"
 ```
 
 ## 2. 部署关写版本并检查 A
@@ -113,22 +87,20 @@ fi
 age-keygen -y "$HOME/.config/dams-backup/lighthouse.agekey"
 ```
 
-在 Lighthouse，同一 Bash 会话执行：
+在 Lighthouse 的仓库目录执行。编辑 `deploy.env` 时填写 API 的 HTTPS origin，粘贴刚才在本机生成的 `age1…` 公钥。首次部署可先留空公钥，已有版本后必须配置，脚本才能执行加密备份。
 
 ```bash
-read -r -p "输入 API 的 HTTPS origin: " DAMS_PUBLIC_API
-read -r -p "输入备份公钥 age1...: " AGE_RECIPIENT
-export DAMS_PUBLIC_API AGE_RECIPIENT
-
-(
-  set -a
-  source "$DAMS_SERVICE_ENV"
-  set +a
-  export DAMS_EXPECT_EDITS="$DAMS_EDITS_ENABLED"
-  unset DEEPSEEK_API_KEY DAMS_SECRET
-  bash scripts/deploy-dams.sh "--confirm-$RELEASE"
-) && systemctl --user enable dams.service
+cd "$HOME/dams-deploy"
+"${EDITOR:-vi}" "$HOME/.config/dams/.env"
+"${EDITOR:-vi}" "$HOME/.config/dams/deploy.env"
+read -r -p "粘贴已评审并检出的完整提交 SHA: " DAMS_RELEASE_SHA
+bash scripts/deploy-lighthouse.sh check "$DAMS_RELEASE_SHA" &&
+  bash scripts/deploy-lighthouse.sh deploy "$DAMS_RELEASE_SHA"
 ```
+
+`check` 检查 Linux 构建工具、固定提交、Git 是否干净、配置及用户级 systemd，写入 `logs/lighthouse-check-*`。`deploy` 重新预检后调用既有发布脚本。脚本在 Lighthouse 编译二进制，按需要备份账本，切换版本链接，启动并检查环回与公网 API；失败会回退到旧制品和旧配置。成功后设置用户服务开机启用。编译产物保存在 `~/.local/share/dams/releases/<SHA>-<编号>/dams`，账本默认在 `~/.local/share/dams/data/dams.sqlite`。
+
+下次升级时，在同一 Lighthouse 检出运行 `git fetch origin`，用 `git switch --detach "$DAMS_RELEASE_SHA"` 检出新审核的 SHA，再运行上面的 check 和 deploy。只改平台费率或 B 开关时沿用同一 SHA，修改服务器配置后重新调用 deploy，初始化只做一次。
 
 在 GitHub Actions 的仓库变量配置 `DAMS_PUBLIC_API` 和 `DAMS_EDITS_ENABLED=0`。Actions → **Dams Pages (manual)** → 选与 Lighthouse 相同 SHA 所在分支，填 `release` 为完整 SHA 后手动运行。只有 SHA 一致才会构建，制品内生成 `release.txt` 与 `edits.txt`。
 
@@ -183,4 +155,4 @@ DeepSeek 允许把平台 API 集成到面向终端用户的应用，同时要求
 
 - 后端脚本切换失败会尝试取回前一版本的二进制及其配置快照，再检查本地健康和 SHA。首次失败会尝试停服务。检查 `result.json` 的 `exit` 与 `recovery`。
 - 需要立即暂停改版时，把 Pages 的 `DAMS_EDITS_ENABLED` 改回 0 后运行兼容读工作流，Lighthouse 同一已批准 SHA 也以 0 重新部署。需要停平台出资时，把服务端 `DAMS_VERIFIED_RATES` 置 0，再通过同一部署脚本激活。已保存的 v2 使用支持双读的客户端重开；保留当前账本以保留已消费额度。备份恢复另在独立路径演练解密与 SQLite `quick_check`，得到明确恢复授权后才考虑替换活动账本。
-- Lighthouse 每次运行会打印 `Deployment evidence:` 目录。只把该目录的 `result.json`、`startup.log`、`artifact.sha256`、`smoke.log`（实际存在的文件）放回本机同名 `logs/deploy-*/`。另提供 Pages workflow run 链接、实际验收 URL 和通过、失败或未执行的用例编号。本机 P6 原始证据已写到 `logs/verify-*/`。密钥、部署源配置、运行时配置和账本留在你的环境。
+- Lighthouse 进入业务部署后会打印 `Deployment evidence:` 目录。只把该目录的 `result.json`、`startup.log`、`artifact.sha256`、`smoke.log`（实际存在的文件）放回本机同名 `logs/deploy-*/`。如果预检失败，先交回脚本打印的 `logs/lighthouse-check-*`。另提供 Pages workflow run 链接、实际验收 URL 和通过、失败或未执行的用例编号。本机 P6 原始证据写到 `logs/verify-*/`。密钥、部署源配置、运行时配置和账本留在你的环境。

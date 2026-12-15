@@ -55,6 +55,8 @@ P2 §11 要求人工测试部署。未执行，未取得可核验的测试环境
 
 单测、lint、构建与 A 的 P6 本地检查已重新执行。加入平台未知用量保留最坏额度的回归。A P6 的文档、预检、test 和 integration 通过，线上 E2E 和 smoke 未执行，整体退出 3。记录见 `logs/verify-20261215T105400-a64081b3/run.json`。Lighthouse 启动、反代、实际账单及个人 Key 准入等待负责人验证。[统一部署步骤](../../plans/ab-deployment.md)
 
+主机操作入口补齐后，配置解析合成用例、脚本语法、README 链接及手册里的命令块通过检查。重新运行 `bash scripts/test.sh` 退出 0，证据 `logs/verify-20261215T130431-848a1413/run.json`。A 与 B 的共用本地业务集成脚本随 B 的 P6 复跑通过。真实主机尚未执行准备、发布和回退入口，P6 等待人工部署与线上证据。[复审与 README 待同步项](code-review.md) · [联合检查](../project-versions/testing.md)
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。

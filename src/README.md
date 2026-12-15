@@ -48,3 +48,5 @@ bash scripts/verify.sh --check integration
 scripts/deploy-dams.sh 仅供负责人在目标主机用经批准的完整 commit 执行。约定用户级 dams.service 读取 DAMS_INSTALL/current/version.env 并运行该目录内的 dams。升级前 scripts/backup.sh 要求 Python 支持 sqlite3.serialize、age 加密工具、DAMS_BACKUP_DIR 和 AGE_RECIPIENT。备份目录需在代码目录之外。需另行演练备份保留、恢复、账本对账和前端回退。Pages 工作流仅支持人工触发，仓库变量 DAMS_PUBLIC_API 为 HTTPS 接口地址，需配置受保护的 github-pages 环境。check-smoke.sh 只读，check-e2e.sh 必须显式批准真实模型费用后才能运行，均不能代替人工验收。
 
 B 的本地模拟模式支持从当前作品发起修改、试用候选和恢复上一版。示例为打开「周末球局」，输入「增加周三晚场」，确认源码发送范围后试用并采用。正式改版接口默认关闭，只有受控环境确认后才设置 `DAMS_EDITS_ENABLED=1`。Pages 使用同名仓库变量控制 B 的按钮和版本写入。能够读取双版本记录的客户端需作为回滚基线。
+
+操作人从 Lighthouse 的 Git 检出运行 `scripts/deploy-lighthouse.sh`，用完整 SHA 做预检并在主机原地构建。首次初始化、代理与分阶段验收命令见 [A+B 部署与 Pages 验收](../docs/plans/ab-deployment.md)。

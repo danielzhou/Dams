@@ -442,7 +442,7 @@ GitHub dev 代码 ── 人工审核发布的同一 commit
 | 拟新增 scripts/start.sh、stop.sh、restart.sh | 开发启动前确认 Go、Node、依赖锁、端口、测试或真实环境配置。仅管理本项目记录的 PID 与进程身份，写入 logs/run/。启动查就绪，退出先发终止信号并限时等待，重复停止安全。启动失败保留日志并撤销本轮已启动进程 |
 | 现有 scripts/verify.sh、test.sh、lint.sh | P4 通过 harness.json 指向新建的底层联合检查脚本，Go 与前端分别统计测试和覆盖率，任一端缺测试返回 3，失败优先返回 1。不可递归调用 Harness 包装层 |
 | 拟新增 scripts/check-integration.sh、check-e2e.sh、check-smoke.sh | 受控模拟集成、隔离浏览器端到端、公网健康和实际创建分别留证。真实调用只在批准预算及目标环境下执行，缺资源返回未执行 |
-| 拟新增 scripts/backup.sh、deploy-dams.sh | 前者在受控环境做一致性备份与恢复演练。后者由人工运行，核对目标、制品哈希和发布标识，协调后端及 Pages 手动发布、就绪检查、冒烟及失败恢复。相同版本重复执行仅核验当前状态 |
+| scripts/backup.sh、deploy-lighthouse.sh、deploy-dams.sh | 前者在受控环境做一致性备份与恢复演练。操作人在 Lighthouse 检出已评审的完整 SHA，入口脚本做主机准备与预检；显式部署由 deploy-dams.sh 在主机上构建、核对制品和版本、执行启动与冒烟并在失败时恢复。同 SHA 更新配置也需人工触发部署，只读核对走 check。Pages 另由人工触发同 SHA 工作流 |
 
 所有脚本按 PROJECT_ROOT 解析绝对路径。Lighthouse 上由受控进程管理器管理服务，只向本机代理开放应用监听端口。运行配置包括受控来源、模型密钥、票据签名密钥、数据库挂载路径、预算和 release 标识。真实值不入仓库。未配置凭据、预算或可写账本时，不允许启用线上生成。
 
