@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { it, expect, beforeEach } from "vitest";
+import { it, expect, beforeEach, vi } from "vitest";
 import {
   digest,
   save,
@@ -128,4 +128,32 @@ it("保留最近 20 对消息；版本标识相同也不能跨项目采用", asy
   expect(() =>
     transition({ ...base, projectId: crypto.randomUUID() }, c),
   ).toThrow("STORE_CONFLICT");
+});
+
+it("写事务前预览失效，不更新两份版本", async () => {
+  const candidateVersion = await candidate(base, "未保存的候选");
+  const next = transition(base, candidateVersion);
+  await expect(save(next, base.revision, () => false)).rejects.toThrow(
+    "PREVIEW_UNAVAILABLE",
+  );
+  expect(await restore()).toEqual(base);
+});
+
+it("关闭改版后仍可读取已有双版本存档", async () => {
+  const next = transition(base, await candidate(base, "已采用的候选"));
+  await save(next, base.revision);
+  vi.stubEnv("VITE_EDITS_ENABLED", "0");
+  vi.resetModules();
+  try {
+    const readOnly = await import("./core");
+    expect(readOnly.editsEnabled).toBe(false);
+    expect(await readOnly.restore()).toEqual(next);
+    await expect(
+      readOnly.save(transition(next), next.revision),
+    ).rejects.toThrow();
+    expect(await readOnly.restore()).toEqual(next);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
 });

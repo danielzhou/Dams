@@ -114,7 +114,11 @@ export async function checkBase(p: Project) {
   if (!record || record.revision !== p.revision) throw Error("STORE_CONFLICT");
 }
 export const editsEnabled = import.meta.env.VITE_EDITS_ENABLED !== "0";
-export async function save(project: Project, base?: string) {
+export async function save(
+  project: Project,
+  base?: string,
+  ready?: () => boolean,
+) {
   if (project.history && (!editsEnabled || project.history.damaged))
     throw Error("HISTORY_CORRUPT");
   const { projectId, revision, savedAt, history } = project;
@@ -131,17 +135,23 @@ export async function save(project: Project, base?: string) {
     await encryptionKey(),
     encode(JSON.stringify(value)),
   );
-  await transaction<void>((store, done) => {
+  // 在加密完成后、写事务内确认预览仍存在，覆盖保存途中失效的窗口。
+  const result = await transaction<"saved" | "unavailable">((store, done) => {
     const get = store.get("current");
     get.onsuccess = () => {
       if (get.result?.revision !== base) {
         store.transaction.abort();
         return;
       }
+      if (ready && !ready()) {
+        done("unavailable");
+        return;
+      }
       store.put({ ...meta, data }, "current");
-      done();
+      done("saved");
     };
   });
+  if (result === "unavailable") throw Error("PREVIEW_UNAVAILABLE");
 }
 export async function restore() {
   const record = await slot<Snapshot>("current");
@@ -362,6 +372,7 @@ export function errorText(err: unknown) {
     PROVIDER_AUTH_FAILED: "供应商未接受密钥，请核对授权。",
     PROVIDER_DISABLED: "该渠道暂未开放。",
     SERVICE_UNAVAILABLE: "模型服务暂不可用。",
+    PREVIEW_UNAVAILABLE: "预览已失效，已保留当前版本。请关闭本次预览后重试。",
     PREVIEW_FAILED: "页面未能启动，已停止本次预览。",
     RESULT_UNAVAILABLE: "无法确认模型结果，重试可能再次计费。",
     STORE_CONFLICT: "另一标签页已更新项目，请刷新后继续。",

@@ -73,6 +73,7 @@ type Phase =
   | "ready"
   | "error";
 export function App() {
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [editingBusy, setEditingBusy] = useState(false);
   const [versionLabel, setVersionLabel] = useState("");
   const [phase, setPhase] = useState<Phase>("home");
@@ -495,6 +496,7 @@ export function App() {
                 provider={provider}
                 setProvider={setProvider}
                 busy={setEditingBusy}
+                previewBusy={setPreviewBusy}
                 onHome={goHome}
                 onCommit={setSaved}
                 display={(a) => {
@@ -601,7 +603,7 @@ export function App() {
               <button
                 className={code ? "chosen" : ""}
                 onClick={() => setCode(true)}
-                disabled={!active || phase !== "ready"}
+                disabled={!active || phase !== "ready" || previewBusy}
               >
                 <Code2 />
                 源码

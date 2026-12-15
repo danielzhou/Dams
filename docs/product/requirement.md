@@ -21,7 +21,7 @@
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
 | 1 · [A 从零创建](../features/generate-preview/requirement.md) | 本地验证通过，P7 NO-GO | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
-| 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | [P4 本地实现完成，待评审](../features/project-versions/development.md) | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于 A 本地受测代码设计。A 线上验收独立补齐 |
+| 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | [P5 复审通过，待 P6](../features/project-versions/code-review.md) | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于 A 本地受测代码设计。A 线上验收独立补齐 |
 | 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 待启动 | 在适用的数值应用上保留用户确认的结果，改版后对比 | B 完成交付后，结合真实版本行为重新评审 C 的 P1 |
 
 按负责人本轮授权，自动完成 A 的复审、验证和 P7 判断后，B 复核产品选择后进入本地开发。不得以阶段推进代替上线或验收签字。A 的公网条件保持原要求。

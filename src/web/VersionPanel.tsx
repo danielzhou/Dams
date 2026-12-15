@@ -47,6 +47,7 @@ type Props = {
   provider?: Model;
   setProvider: (m?: Model) => void;
   busy: (lock: boolean) => void;
+  previewBusy: (lock: boolean) => void;
   onHome: () => void;
   onCommit: (p: Project) => void;
   display: (a: Artifact) => void;
@@ -115,7 +116,7 @@ function Decision({
           <p className="charge">
             {req.provider
               ? "个人密钥 · 费用由你承担，下一步需单次授权。"
-              : "平台额度 · 候选预览成功扣 1 次，放弃不退，采用不再扣次。"}
+              : "平台额度 · 候选预览成功扣 1 次，放弃不退，采用不再扣次。预算允许时，启动脚本报错可自动修复一次，届时会向同一模型发送候选及报错位置。"}
           </p>
           <p>请确认作品中没有隐私或密钥。取消后不会发送。</p>
         </>
@@ -148,6 +149,7 @@ export function VersionPanel({
   provider,
   setProvider,
   busy,
+  previewBusy,
   onHome,
   onCommit,
   display,
@@ -184,6 +186,10 @@ export function VersionPanel({
     busy(!!candidate || saving || !!progress || !!choice);
     return () => busy(false);
   }, [busy, candidate, saving, progress, choice]);
+  useLayoutEffect(() => {
+    previewBusy(Boolean(progress));
+    return () => previewBusy(false);
+  }, [previewBusy, progress]);
   useLayoutEffect(() => {
     // 在同一帧更新标签和可操作区域，避免 V2 预览搭配 V1 标签。
     if (frame.current) {
@@ -366,10 +372,18 @@ export function VersionPanel({
     setError("");
     try {
       const next = transition(project, candidate);
-      await save(next, project.revision);
-      // 不移动活跃 iframe，否则浏览器会重新加载，导致用户刚试用的页面被清空。
-      for (const child of Array.from(frame.current!.children))
-        if (child !== overlay.current) child.remove();
+      const layer = overlay.current;
+      const preview = layer.querySelector("iframe");
+      const ready = () =>
+        !!preview?.isConnected &&
+        layer.parentElement === frame.current &&
+        layer.contains(preview);
+      if (!ready()) throw Error("PREVIEW_UNAVAILABLE");
+      await save(next, project.revision, ready);
+      // 保留活跃 iframe 在原位置，防止重载后丢失试用状态。
+      // 存储交易完成后即使视图卸载，也不回滚已经提交的当前版。
+      for (const child of Array.from(frame.current?.children ?? []))
+        if (child !== layer) child.remove();
       overlay.current = null;
       operation.current = null;
       onCommit(next);
@@ -388,7 +402,7 @@ export function VersionPanel({
       );
     } catch (e) {
       setError(
-        (e as Error).message === "STORE_CONFLICT"
+        ["STORE_CONFLICT", "PREVIEW_UNAVAILABLE"].includes((e as Error).message)
           ? errorText(e)
           : "保存失败，原版未变。请重试保存，不会再次调用模型。",
       );
@@ -494,7 +508,9 @@ export function VersionPanel({
                 ? "临时候选 · 个人模型已调用"
                 : settlement === "confirmed"
                   ? "预览已扣 1 次 · 放弃不退"
-                  : "临时候选 · 额度待确认"}
+                  : settlement === "unknown"
+                    ? "临时候选 · 暂无法确认是否扣次"
+                    : "临时候选 · 额度待确认"}
           </p>
           <div>
             <button

@@ -114,7 +114,12 @@ beforeEach(async () => {
   a.sha256 = await digest(a);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById("root")!);
-  vi.mocked(mount).mockReset().mockResolvedValue(null);
+  vi.mocked(mount)
+    .mockReset()
+    .mockImplementation(async (host) => {
+      host.replaceChildren(document.createElement("iframe"));
+      return null;
+    });
   await new Promise<void>((done) => {
     indexedDB.deleteDatabase("dams.studio.v1").onsuccess = () => done();
   });
@@ -353,4 +358,41 @@ it("编辑响应晚到时基准已更新，不挂载也不确认扣次", async (
     request.mock.calls.filter(([url]) => url.endsWith("/outcome")).length,
   ).toBe(before);
   expect((await restore())!.revision).toBe("another-tab");
+});
+
+it("模型响应未到时源码切换不会隐藏待挂载的预览容器", async () => {
+  await openSaved();
+  await type("增加新场次");
+  await click("修改");
+  const normal = request.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  request.mockImplementationOnce(async (url, init) => {
+    await gate;
+    return normal(url, init);
+  });
+  await click("同意并发送");
+  const source = [...document.querySelectorAll("button")].find(
+    (button) => button.textContent?.trim() === "源码",
+  )!;
+  const disabledWhileLoading = source.disabled;
+  await act(async () => {
+    release();
+    await pause();
+  });
+  expect(disabledWhileLoading).toBe(true);
+  expect(document.body.textContent).toContain("候选 V2");
+  expect(source.disabled).toBe(false);
+});
+
+it("候选预览被移除后采用失败，保留当前存档", async () => {
+  await openSaved();
+  await tryEdit();
+  const current = await restore();
+  document.querySelector(".preview-layer iframe")!.remove();
+  await click("采用此版");
+  expect((await restore())!.revision).toBe(current!.revision);
+  expect(document.body.textContent).toContain("预览已失效");
 });
