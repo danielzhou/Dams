@@ -29,6 +29,12 @@ PY
     export DAMS_TEST_BINARY="$PROJECT_ROOT/logs/dams-fixture"
     echo "浏览器证据 $DAMS_EVIDENCE"
     go test -c -o "$DAMS_TEST_BINARY" .
-    cd web; npm run build -- --outDir "$DAMS_EVIDENCE/dist"; node browser.mjs; node browser.mjs --versions ;;
+    cd web
+    npm run build -- --outDir "$DAMS_EVIDENCE/dist"
+    VITE_EDITS_ENABLED=0 npm run build -- --outDir "$DAMS_EVIDENCE/dist/rollback"
+    node browser.mjs
+    node browser.mjs --versions
+    node browser.mjs --edit-failures
+    node browser.mjs --replacement ;;
   *) exit 3 ;;
 esac

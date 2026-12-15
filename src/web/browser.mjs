@@ -40,9 +40,17 @@ try {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(6500);
 
-  if (process.argv.includes("--versions")) {
-    const { checkVersions } = await import("./version-browser.mjs");
-    await checkVersions(browser, page, out);
+  const mode = process.argv[2];
+  if (mode) {
+    const { checkVersions, checkEditFailures, checkReplacement } =
+      await import("./version-browser.mjs");
+    const checks = {
+      "--versions": () => checkVersions(browser, page, out),
+      "--edit-failures": () => checkEditFailures(page),
+      "--replacement": () => checkReplacement(page),
+    };
+    assert.ok(checks[mode], "unknown browser test mode");
+    await checks[mode]();
   } else {
     let generated = 0,
       repair = 0;

@@ -76,6 +76,29 @@ func TestEditSharedLimits(t *testing.T) {
 	call(t, api, s.Origin, "/v1/edits", a, rid(), editRequest("改标题"), 429)
 	check(t, f.count.Load() == 3)
 }
+
+func TestEditTimeoutAndRetry(t *testing.T) {
+	s, f, _ := newTest(t)
+	api, subject := s.api(), token(t, s)
+	in := editRequest("timeout")
+	expired := rid()
+	out := call(t, api, s.Origin, "/v1/edits", subject, expired, in, 504)
+	check(t, out["code"] == "MODEL_TIMEOUT")
+	q := call(t, api, s.Origin, "/v1/quota", subject, "", nil, 200)
+	check(t, q["available"] == float64(3) && q["reserved"] == float64(0))
+	call(t, api, s.Origin, "/v1/edits", subject, expired, in, 504)
+	check(t, f.count.Load() == 1)
+
+	in.Messages[0].Text = "增加周三晚场"
+	retry := rid()
+	out = call(t, api, s.Origin, "/v1/edits", subject, retry, in, 200)
+	check(t, out["requestId"] == retry && out["baseRevision"] == in.Base.Revision)
+	v := proof(out)
+	v.binding = binding{in.Project, in.Base.VersionID, in.Base.Revision}
+	q = call(t, api, s.Origin, "/v1/generations/"+retry+"/outcome", subject, "", v, 200)
+	check(t, q["used"] == float64(1) && q["reserved"] == float64(0) && f.count.Load() == 2)
+}
+
 func TestEditSingleUseKey(t *testing.T) {
 	s, f, _ := newTest(t)
 	api, keys := s.api(), s.keys()

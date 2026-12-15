@@ -360,6 +360,38 @@ it("编辑响应晚到时基准已更新，不挂载也不确认扣次", async (
   expect((await restore())!.revision).toBe("another-tab");
 });
 
+it("取消后重试并采用，先前延迟的成功响应无效", async () => {
+  await openSaved();
+  await type("先前的改动");
+  await click("修改");
+  const normal = request.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  request.mockImplementationOnce(async (url, init) => {
+    const first = await normal(url, init);
+    await gate;
+    return first;
+  });
+  await click("同意并发送");
+  await click("取消操作");
+  await tryEdit();
+  await click("采用此版");
+  const current = await restore();
+  expect(current?.messages.some((m) => m.text === "改变背景")).toBe(true);
+  const ledgerCalls = () =>
+    request.mock.calls.filter(([url]) => url.endsWith("/outcome")).length;
+  const outcomes = ledgerCalls();
+  await act(async () => {
+    release();
+    await pause();
+  });
+  expect(ledgerCalls()).toBe(outcomes);
+  expect(mount).toHaveBeenCalledTimes(2);
+  expect(await restore()).toEqual(current);
+});
+
 it("模型响应未到时源码切换不会隐藏待挂载的预览容器", async () => {
   await openSaved();
   await type("增加新场次");

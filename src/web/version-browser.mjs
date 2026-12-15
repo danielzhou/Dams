@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
+
+const entry = "http://127.0.0.1:14173/";
+function modelTimeout(route) {
+  return route.fulfill({
+    status: 504,
+    json: { code: "MODEL_TIMEOUT" },
+    headers: { "Access-Control-Allow-Origin": new URL(entry).origin },
+  });
+}
+
 export async function checkVersions(browser, page, out) {
-  const entry = "http://127.0.0.1:14173/";
   const requests = [];
   const byok = [];
   const btn = (name) => page.getByRole("button", { name, exact: true });
@@ -51,8 +60,25 @@ export async function checkVersions(browser, page, out) {
   await page.locator(".version-label").filter({ hasText: "候选 V2" }).waitFor();
   assert.equal(await view().locator("section button").count(), 1);
   await page.screenshot({ path: out + "/candidate.png" });
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === "studio" && key === "current") {
+        IDBObjectStore.prototype.put = put;
+        // 模拟一次真实的 IndexedDB 异步写入错误，已有记录拒绝重复插入。
+        return this.add(value, key);
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await click("采用此版");
+  await wait("保存失败，原版未变");
+  await click("对照当前版 V1");
+  assert.equal(await view().locator("section button").count(), 2);
+  await click("查看候选版 V2");
   await click("采用此版");
   await wait("已采用 V2");
+  assert.equal(requests.length, 1);
   assert.equal(await page.locator("iframe").count(), 1);
   assert.equal(await view().locator("section button").count(), 1);
   await openAgain();
@@ -76,6 +102,11 @@ export async function checkVersions(browser, page, out) {
   await wait("当前 V2");
   assert.equal(requests.length, 2);
   assert.equal(await view().locator("section button").count(), 3);
+  await view().getByText("周日", { exact: true }).click();
+  await view().getByText("自由组局", { exact: true }).waitFor();
+  await view().getByText("周三", { exact: true }).click();
+  await view().getByText("周三晚场", { exact: true }).waitFor();
+  await view().getByText("全部", { exact: true }).click();
   assert(!(await page.locator(".conversation").innerText()).includes("白色"));
   await page.screenshot({ path: out + "/restored.png" });
   await click("DeepSeek Flash");
@@ -103,24 +134,185 @@ export async function checkVersions(browser, page, out) {
   assert.equal(await view().locator("section button").count(), 3);
   assert.equal(requests.length, 2);
   await keys.close();
-  const other = await browser.newPage();
-  other.setDefaultTimeout(6500);
-  await other.goto(entry);
-  await other.getByRole("button", { name: "阅读计划" }).click();
-  await other.getByRole("button", { name: "开始创建" }).click();
-  await other.getByText("当前 V1").waitFor();
-  await other.getByRole("textbox").fill("改为蓝色");
-  await other.getByRole("button", { name: "修改" }).click();
-  await other.getByRole("button", { name: "同意并发送" }).click();
-  await other.getByText("候选 V2", { exact: true }).waitFor();
-  await other.getByText(/预览已扣/).waitFor();
-  await other.reload();
-  await other.getByText(/上次修改未应用/).waitFor();
-  await other.locator(".recent").click();
-  await other.getByText("当前 V1").waitFor();
-  await other.getByText("今日剩余 1", { exact: false }).waitFor();
-  await other.close();
   console.log(
-    "PASS: edit consent, comparison, adoption, reload, V3 to V2 restore, fresh revision, isolated BYOK, discard and unsaved refresh.",
+    "PASS: consent, candidate comparison, failed IndexedDB write and save-only retry, reload, restore and isolated BYOK.",
+  );
+  await page.goto(entry + "rollback/");
+  await page.locator(".recent").click();
+  await wait("当前 V2");
+  assert.equal(await btn("修改").count(), 0);
+  await click("上一版");
+  await wait("上一版 V3");
+  assert.equal(await btn("恢复此版").isDisabled(), true);
+  await click("关闭历史");
+  await page.goto(entry);
+  await page.locator(".recent").click();
+  await wait("当前 V2");
+  await click("上一版");
+  await wait("上一版 V3");
+  assert.equal(await btn("恢复此版").isEnabled(), true);
+  assert.equal(requests.length, 2);
+  console.log(
+    "PASS: v2 read-only rollback and reopen with full client at the same browser origin.",
+  );
+}
+
+export async function checkEditFailures(page) {
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const wait = (s) => page.getByText(s, { exact: false }).first().waitFor();
+  const edit = async (text) => {
+    await page.getByRole("textbox").fill(text);
+    await click("修改");
+    await click("同意并发送");
+  };
+  const edits = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/v1/edits")) edits.push(r);
+  });
+  await page.goto(entry);
+  await click("阅读计划");
+  await click("开始创建");
+  await wait("当前 V1");
+  await wait("今日剩余 2");
+  let releaseEdit;
+  const holdEdit = new Promise((resolve) => {
+    releaseEdit = resolve;
+  });
+  await page.route("**/v1/edits", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await holdEdit;
+    await modelTimeout(route);
+  });
+  await edit("timeout");
+  await wait("正在生成候选版");
+  try {
+    assert.equal(
+      await page.getByRole("button", { name: "修改", exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "同意并发送", exact: true })
+        .count(),
+      0,
+    );
+  } finally {
+    releaseEdit();
+  }
+  await wait("模型响应超时");
+  assert.equal(edits.length, 1);
+  assert.equal(await page.getByRole("textbox").inputValue(), "timeout");
+  await wait("今日剩余 2");
+  await page.unroute("**/v1/edits");
+
+  const outcomes = [];
+  await page.route("**/v1/generations/*/outcome", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const result = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
+    outcomes.push({ path: route.request().url(), status: result.status() });
+    await result.dispose();
+    await route.abort();
+  });
+  await edit("改为蓝色");
+  await wait("候选 V2");
+  const bodyColor = () =>
+    page
+      .frameLocator("iframe:visible")
+      .last()
+      .locator("body")
+      .evaluate((body) => getComputedStyle(body).backgroundColor);
+  assert.equal(await bodyColor(), "rgb(216, 235, 255)");
+  await wait("暂无法确认是否扣次");
+  await wait("今日剩余 1");
+  await page.locator('.quota[title*="已用 2 · 预占 0"]').waitFor();
+  assert.equal(edits.length, 2);
+  assert.notEqual(
+    edits[0].headers()["idempotency-key"],
+    edits[1].headers()["idempotency-key"],
+  );
+  assert.equal(outcomes.length, 2);
+  assert.deepEqual(outcomes[0], outcomes[1]);
+  assert.equal(outcomes[0].status, 200);
+  await click("放弃候选");
+  await click("确认放弃");
+  await wait("当前 V1");
+  assert.notEqual(await bodyColor(), "rgb(216, 235, 255)");
+  await wait("今日剩余 1");
+  const reading = page.frameLocator("iframe");
+  await reading.getByPlaceholder("总页数").fill("96");
+  await reading.getByPlaceholder("每日页数").fill("16");
+  await reading.getByRole("button", { name: "计算天数" }).click();
+  await reading.getByText("6 天", { exact: true }).waitFor();
+  await page.unroute("**/v1/generations/*/outcome");
+  await edit("只改标题");
+  await wait("候选 V2");
+  await wait("预览已扣 1 次");
+  assert.deepEqual(edits[1].postDataJSON().base, edits[2].postDataJSON().base);
+  await page.reload();
+  await wait("上次修改未应用");
+  await page.locator(".recent").click();
+  await wait("当前 V1");
+  await wait("今日剩余 0");
+  console.log(
+    "PASS: single in-flight edit, model timeout and retry, two lost receipts charge once, discard and unsaved reload.",
+  );
+}
+
+export async function checkReplacement(page) {
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const wait = (s) => page.getByText(s, { exact: false }).first().waitFor();
+  await page.goto(entry);
+  await click("俱乐部网站");
+  await click("开始创建");
+  await wait("当前 V1");
+  await page.getByRole("textbox").fill("增加周三晚场");
+  await click("修改");
+  await click("同意并发送");
+  await wait("候选 V2");
+  await click("采用此版");
+  await wait("已采用 V2");
+  await wait("今日剩余 1");
+  await click("返回首页");
+  await click("任务看板");
+  await click("开始创建");
+  await click("取消");
+  await page.locator(".recent").click();
+  await wait("当前 V2");
+  await click("返回首页");
+  await page.getByRole("textbox").fill("timeout");
+  await page.route("**/v1/generations", (route) =>
+    route.request().method() === "POST"
+      ? modelTimeout(route)
+      : route.continue(),
+  );
+  await click("开始创建");
+  await click("确认创建");
+  await wait("模型响应超时");
+  await page.unroute("**/v1/generations");
+  await click("返回首页");
+  await page.locator(".recent").click();
+  await wait("当前 V2");
+  await click("返回首页");
+  await click("任务看板");
+  await click("开始创建");
+  await click("确认创建");
+  await wait("当前 V1");
+  await page
+    .frameLocator("iframe")
+    .getByRole("heading", { name: "任务看板" })
+    .waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "上一版", exact: true })
+      .isDisabled(),
+    true,
+  );
+  assert(
+    !(await page.locator(".conversation").innerText()).includes("周三晚场"),
+  );
+  console.log(
+    "PASS: replacement cancellation and failed generation preserve B history; successful creation starts a clean V1.",
   );
 }
