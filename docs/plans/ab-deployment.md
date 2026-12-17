@@ -1,10 +1,12 @@
 # A+B · Lighthouse 部署与 Pages 验收
 
+**当前 Demo 请直接使用 [§7 GitHub Actions 与 SSH](#7-github-actions-与-ssh)。** §1–5 为原手动流程和验收参考。
+
 适用于 A、B 的 P6 测试环境。操作人手动部署，P6 收齐证据后再由负责人评审 P7。C 暂缓。默认采用 GitHub Pages 的项目地址和 Lighthouse 的独立 API 域；个人 Key 授权域仅在供应商准入后启用。
 
 ## 1. 准备并固定版本
 
-- GitHub 仓库默认分支为 `dev`。人工评审后将本次准备变更合入 `dev`，以合入后要送测的完整 SHA 作为下文 `RELEASE`。有必要按功能分支送测时，先确认默认分支已有同名工作流、`github-pages` 环境允许该送测分支。Pages 的手动派发需要默认分支包含工作流。[GitHub 手动工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Pages 工作流配置](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+- 现行手动流程按 B 的评审顺序从功能分支送测。先单独把 Pages 手动工作流接入默认分支 `dev`，确认 `github-pages` 环境允许送测分支。下文 `RELEASE` 使用送测分支的完整提交 SHA。P6 后再判断功能合并。拟议的自动化流程见 §6。[B 评审](../features/project-versions/code-review.md) · [GitHub 手动工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Pages 工作流配置](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 - GitHub 仓库 Settings → Pages → Build and deployment → Source 选 **GitHub Actions**。从 Pages 确认真实地址。使用项目默认地址时预计为 `https://danielzhou.github.io/Dams/`，`STUDIO_ORIGIN` 对应 `https://danielzhou.github.io`，保留源且去掉路径和尾斜杠。若该 origin 下已有不受你控制的代码，给工作区配置独立 Pages 子域。Pages 用于此开源项目的非商业演示；凭据提交在独立授权域。[Pages 使用限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
 - 在 DNS 给 API 域添加指向 Lighthouse 公网地址的 A 记录。授权域经批准后单独配置。实例在中国内地时，先核对这些域名的备案或接入备案状态。Lighthouse 防火墙开放业务 TCP 443，远程运维按既有来源规则保留。Go 的 8080、8081 只监听环回。[腾讯云备案要求](https://cloud.tencent.com/document/product/243/19630) · [腾讯云 HTTPS 与防火墙检查](https://cloud.tencent.com/document/product/400/53650)
 - 下文主机操作以 Linux、systemd 用户服务及普通部署用户为例。在已有 Nginx/Caddy 的主机复用其 443 入口。Ubuntu/Debian 安装 Caddy 可按[官方安装说明](https://caddyserver.com/docs/install)执行。Go 需 1.26 或更高，构建需 CGO、C 编译器；备份需 `age` 和支持 `sqlite3.Connection.serialize` 的 Python。
@@ -156,3 +158,57 @@ DeepSeek 允许把平台 API 集成到面向终端用户的应用，同时要求
 - 后端脚本切换失败会尝试取回前一版本的二进制及其配置快照，再检查本地健康和 SHA。首次失败会尝试停服务。检查 `result.json` 的 `exit` 与 `recovery`。
 - 需要立即暂停改版时，把 Pages 的 `DAMS_EDITS_ENABLED` 改回 0 后运行兼容读工作流，Lighthouse 同一已批准 SHA 也以 0 重新部署。需要停平台出资时，把服务端 `DAMS_VERIFIED_RATES` 置 0，再通过同一部署脚本激活。已保存的 v2 使用支持双读的客户端重开；保留当前账本以保留已消费额度。备份恢复另在独立路径演练解密与 SQLite `quick_check`，得到明确恢复授权后才考虑替换活动账本。
 - Lighthouse 进入业务部署后会打印 `Deployment evidence:` 目录。只把该目录的 `result.json`、`startup.log`、`artifact.sha256`、`smoke.log`（实际存在的文件）放回本机同名 `logs/deploy-*/`。如果预检失败，先交回脚本打印的 `logs/lighthouse-check-*`。另提供 Pages workflow run 链接、实际验收 URL 和通过、失败或未执行的用例编号。本机 P6 原始证据写到 `logs/verify-*/`。密钥、部署源配置、运行时配置和账本留在你的环境。
+
+## 6. Demo 托管与部署选择
+
+2026-12-18 核对了仓库与当前 Sites 能力。现有工作区是 React/Vite，构建后的静态文件可用于 Sites。创建、改版、额度和密钥授权依赖 Go API。浏览器通过 `VITE_API_ORIGIN` 选择后端，服务端限制 `STUDIO_ORIGIN`。换前端站点时还要核对 HTTPS、跨域和站点来源。原浏览器的 IndexedDB 作品及匿名身份按 origin 隔离，新域名首次访问需要重新建档。[工作区](../../src/web/core.ts) · [API 来源检查](../../src/server.go)
+
+| 部署选择 | 对现有工程的影响 |
+|---|---|
+| GitHub Actions + SSH + Lighthouse | 复用 Go、SQLite 和前端 Pages，推送触发自动化。SSH 使用专用低权限账号，平台 API Key 只填服务器 |
+| Sites 前端 + Lighthouse | 可以用 Sites 托管静态目录，仍需上线 Go API。当前可用的 Sites 发布工具按版本部署，GitHub push 直接同步到 Sites 的入口尚未核实 |
+| 全部迁到 Sites | 当前服务端入口为 Worker ES 模块，结构化数据可用 D1。需重写 Go HTTP 接口，迁移 SQLite 事务并复验并发扣次、幂等回执、单次授权与独立密钥域。原服务依赖 CGO，无法直接把现有二进制作为 Worker 上传 |
+
+若仅为了尽快验证真实生成和改版，优先复用现有 Go 服务。若目标变为免运维独立站点，先在私有 Sites 验证服务端 Secret、第三方模型连通性及账本事务，再评估完整迁移。[Sites 指南](https://learn.chatgpt.com/docs/sites) · [账本实现](../../src/ledger.go)
+
+## 7. GitHub Actions 与 SSH
+
+2026-12-18，负责人选定 Demo 使用推送触发。公开仓库由 GitHub 托管 runner 执行测试和前端构建，主机上使用独立的 dams 账号从公开仓库检出同一 SHA 并编译 Go。模型 Key 和签名密钥归主机管理。此授权适用于 Demo。正式 P7 仍需记录线上验证结论。
+
+### 一次性设置
+
+1. 在 Mac 仓库根目录执行 `bash scripts/setup-demo-deploy.sh`。私钥写在当前用户的私有配置目录。脚本仅输出 SSH 公钥授权行、备份公钥和本机复制命令。将 SSH 私钥填入 [New repository secret](https://github.com/danielzhou/Dams/settings/secrets/actions/new)，名为 `DAMS_SSH_KEY`。复制后清空剪贴板。备份私钥由负责人保管。
+2. 在 Lighthouse 创建独立普通用户 `dams` 并开启 linger。通过可信控制台为该用户添加脚本输出的完整公钥授权行，保留 `restrict` 和 `command` 限制。确认主机 Ed25519 公钥，GitHub 用该公钥校验远端。主机上准备 Git、Go 1.26+、C 编译器、age、Python 3.11、curl、flock。Go 和 age 可安装在部署账号的 `~/.local/bin`。所有 SSH 发布固定走 TCP 22。
+3. 在部署账号下完成以下首次初始化。对照工作流所在分支，确保检出的版本含接收脚本。升级接收脚本时单独核对后重新安装。
+
+```bash
+git clone --branch feat/project-versions https://github.com/danielzhou/Dams.git "$HOME/dams-deploy"
+cd "$HOME/dams-deploy"
+bash scripts/deploy-lighthouse.sh prepare
+install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
+printf '%s\n' feat/project-versions > "$HOME/.config/dams/branch"
+```
+
+4. 服务器 `~/.config/dams/.env` 填 Pages 的 HTTPS origin、`APP_PORT=18087` 和与 GitHub 一致的 `DAMS_EDITS_ENABLED`。沿用初始化生成的 DAMS_SECRET。平台由负责人填写 DEEPSEEK_API_KEY 并核价后开启 DAMS_VERIFIED_RATES。个人授权仍按 §4。服务器 `~/.config/dams/deploy.env` 填 DAMS_PUBLIC_API、AGE_RECIPIENT。HTTPS 反代上游为 `127.0.0.1:18087`，先核对已有 443 服务与回退路径。保留原 8080 供其他应用使用。
+5. [Pages 设置](https://github.com/danielzhou/Dams/settings/pages) 的 Source 选 GitHub Actions。默认地址用项目 URL，Custom domain 留空。到 [Actions Variables](https://github.com/danielzhou/Dams/settings/variables/actions) 创建下表中的公开变量。私钥只填 Secrets。仓库写入者能修改服务代码，只对可信账号授予写入权限。
+
+| Repository variable | 取值 |
+|---|---|
+| DAMS_PUBLIC_API | HTTPS API origin，域名直接解析至 Lighthouse，同时作为 SSH 主机名 |
+| DAMS_PAGES_URL | `https://danielzhou.github.io/Dams/` |
+| DAMS_SSH_USER | `dams` |
+| DAMS_SSH_HOST_KEY | 主机公钥的前两列，格式为 `ssh-ed25519 <Base64 公钥>`，与 Actions 的客户端公钥区分 |
+| DAMS_EDITS_ENABLED | 默认 0，主机和 Pages 同步开 B 时设 1 |
+| DAMS_DEPLOY_BRANCH | 默认 `feat/project-versions`。P6 后切换到 dev 时，同步调整主机 branch 文件 |
+| DAMS_PROMOTE_MAIN | P6 后可设 1，允许验证成功的 dev 提交创建或快进 main |
+
+### 每次发布及验证
+
+推送到指定分支就运行 [Dams Demo](../../.github/workflows/deploy-demo.yml)。仓库变量不齐时仅跑 CI。全部就绪后，推送新提交或在 Actions 重新运行当前最新提交的工作流。首次工作流尚未合入默认分支时使用 push 入口。
+
+- verify 执行仓库预检、lint、单测、构建和隔离 Chrome 集成。正式 Pages 包只包含公开 API 地址、开关和 SHA。
+- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。主机入口只接收固定格式命令，校验分支头与开关后才执行已有部署脚本。失败时查主机 `logs/ssh-*` 和 `logs/deploy-*/`。主机启动失败时脚本尝试恢复上版。
+- pages 仅在后端通过后执行，发布同一 SHA，等待缓存更新并检查 API、CORS、版本和改版开关。页面发布失败时工作流标红，此时后端可能已切至新版。重新执行最新提交以恢复一致。付费 E2E 按 §2–3 验收，日常 push 只执行免费的冒烟。
+- promote 仅在 dev、开关开启且两端验证成功时快进，分叉时停止。首次功能分支送测独立于正式发布。
+
+验收需核对以上各作业状态和实际版本。首轮还需核对主机日志、真实模型和账本证据。[GitHub 工作流触发](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) · [GitHub Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenSSH 公钥命令限制](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT)

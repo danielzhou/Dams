@@ -73,6 +73,10 @@ P5 重点检查每个出站任务的唯一性、取消与修复互斥、个人 K
 
 已实现 `deploy-lighthouse.sh` 的 `prepare`、`check`、`proxy` 和 `deploy`，部署互斥，配置按允许的键读取。初始化沿用已有凭据和服务设置，发现单元不同则停止并提示核对。P4 文档、预检、lint 和 test 通过，证据 `logs/verify-20261215T130331-75ab6576/run.json`，配置读取及拒绝重复键、未知键和非法格式的证据见 `logs/lighthouse-config-test-9Nroh6`。开发交接范围为主机操作入口，人工部署和真实计费仍由负责人控制。[具体操作](../../plans/ab-deployment.md)
 
+## Demo 的 Actions 与 SSH 接入
+
+负责人选择 GitHub Actions 通过 SSH 触发 Demo 部署，授权专用账号、独立 API 子域和 HTTPS，私钥及模型凭据由负责人配置。先统一工作流、服务端和设置页的参数，使用主机公钥校验，只接收固定分支的提交。继续复用 P6 共用检查、主机部署入口及失败恢复。缺少连接配置时只运行本地型 CI。上线结果须以远端脚本、健康检查和 Pages 证据确认。
+
 # 8. 文档化交接记录
 
 - 来源代理：开发代理（P4）

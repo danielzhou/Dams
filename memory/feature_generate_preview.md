@@ -160,3 +160,7 @@ A 的研发流程已完成至 P7 评估，发布状态暂缓。P6 本地测试�
 ## Lighthouse 构建与配置入口
 
 Go 服务在 Lighthouse 上按审核过的 Git SHA 构建，Pages 在 GitHub Actions 上按同一 SHA 构建。主机入口区分准备、只读检查、代理更新和部署。运行环境与部署环境各用一个受保护的键值配置文件。主机升级要求沿用活动账本，手动调用部署入口触发生效。见 [A+B 部署与 Pages 验收](../docs/plans/ab-deployment.md)。
+
+## Demo 发布选择（2026-12-18）
+
+负责人指定 Actions 通过受限 SSH 触发主机的固定版本部署。GitHub 仅保存专用部署私钥，Go 服务配置在主机本地初始化。独立端口避免与既有应用冲突。Sites 仅做兼容性评估。[部署手册](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)

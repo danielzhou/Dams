@@ -50,3 +50,5 @@ scripts/deploy-dams.sh 仅供负责人在目标主机用经批准的完整 commi
 B 的本地模拟模式支持从当前作品发起修改、试用候选和恢复上一版。示例为打开「周末球局」，输入「增加周三晚场」，确认源码发送范围后试用并采用。正式改版接口默认关闭，只有受控环境确认后才设置 `DAMS_EDITS_ENABLED=1`。Pages 使用同名仓库变量控制 B 的按钮和版本写入。能够读取双版本记录的客户端需作为回滚基线。
 
 操作人从 Lighthouse 的 Git 检出运行 `scripts/deploy-lighthouse.sh`，用完整 SHA 做预检并在主机原地构建。首次初始化、代理与分阶段验收命令见 [A+B 部署与 Pages 验收](../docs/plans/ab-deployment.md)。
+
+Demo 通过 GitHub Actions 的独立 SSH 作业触发同一主机部署入口，支持应用端口 18087。配置和验收顺序见 [自动部署](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)。

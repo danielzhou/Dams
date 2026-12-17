@@ -95,8 +95,9 @@ check() {
   local origin='^https://[A-Za-z0-9][A-Za-z0-9.-]*$'
   [[ "${STUDIO_ORIGIN:-}" =~ $origin && "${DAMS_PUBLIC_API:-}" =~ $origin ]] ||
     fail 'STUDIO_ORIGIN 与 DAMS_PUBLIC_API 须为纯 HTTPS origin，去掉路径和尾斜杠。'
-  [[ "${APP_PORT:-}" == 8080 && "${DAMS_DB:-}" == /* && -w "$(dirname "$DAMS_DB")" &&
-     ${#DAMS_SECRET} -ge 32 ]] || fail '检查 APP_PORT=8080、可写持久账本目录和 DAMS_SECRET。'
+  [[ "${APP_PORT:-}" =~ ^(8080|18087)$ && "${DAMS_DB:-}" == /* && -w "$(dirname "$DAMS_DB")" &&
+     ${#DAMS_SECRET} -ge 32 ]] || fail '检查 APP_PORT（8080 或 18087）、可写持久账本目录和 DAMS_SECRET。'
+  export APP_PORT
   [[ "${DAMS_EDITS_ENABLED:-}" =~ ^[01]$ && "${DAMS_VERIFIED_RATES:-}" =~ ^[01]$ ]] ||
     fail 'DAMS_EDITS_ENABLED 与 DAMS_VERIFIED_RATES 必须填 0 或 1。'
   if [[ "$DAMS_VERIFIED_RATES" == 1 && -z "${DEEPSEEK_API_KEY:-}" ]]; then

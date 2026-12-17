@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manual, on-host only. The host operator provisions a user service and private configuration.
+# On-host only. The operator provisions a user service and private configuration.
 set -euo pipefail
 umask 077
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +20,7 @@ old="$(readlink "$link" || true)"
 changed=0
 ready() {
   systemctl --user is-active --quiet dams.service &&
-    curl -q -fsS --max-time 2 http://127.0.0.1:8080/healthz |
+    curl -q -fsS --max-time 2 "http://127.0.0.1:${APP_PORT:-8080}/healthz" |
     python3 -c 'import json,sys; h=json.load(sys.stdin); sys.exit(h.get("fixture") is not False or h.get("release") != sys.argv[1])' "$1"
 }
 wait_ready() {
@@ -41,10 +41,13 @@ finish(){
     recovery=failed
     if [[ -n "$old" ]]; then
       prev_release="$(sed -n 's/^RELEASE=//p' "$old/version.env")"
+      APP_PORT="$(sed -n 's/^APP_PORT=//p' "$old/service.env")"
       ln -s "$old" "$link.restore.$$" && mv -Tf "$link.restore.$$" "$link" &&
         systemctl --user restart dams.service && wait_ready "$prev_release" && recovery=previous
     else
-      systemctl --user stop dams.service && recovery=stopped
+      if systemctl --user stop dams.service && [[ "$(readlink "$link")" == "$target" ]]; then
+        unlink "$link" && recovery=stopped
+      fi
     fi
   fi
   printf '{"release":"%s","exit":%d,"recovery":"%s"}\n' "$RELEASE" "$rc" "$recovery" > "$run/result.json"

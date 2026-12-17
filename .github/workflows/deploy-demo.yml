@@ -1,0 +1,133 @@
+name: Dams Demo
+on:
+  push:
+    branches: [feat/project-versions, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'danielzhou/Dams' && github.ref == format('refs/heads/{0}', vars.DAMS_DEPLOY_BRANCH || 'feat/project-versions')
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.config.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash scripts/install-app.sh
+      - name: Verify code and browser flows
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: bash scripts/verify.sh --check preflight --check lint --check test --check build --check integration
+      - id: config
+        name: Check demo settings
+        env:
+          API: ${{ vars.DAMS_PUBLIC_API }}
+          USERNAME: ${{ vars.DAMS_SSH_USER }}
+          HOST_KEY: ${{ vars.DAMS_SSH_HOST_KEY }}
+          PAGES: ${{ vars.DAMS_PAGES_URL }}
+        run: |
+          if [[ -z "$API" || -z "$USERNAME" || -z "$HOST_KEY" || -z "$PAGES" ]]; then
+            echo "::notice::CI only. Lighthouse configuration pending."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$API" =~ ^https://[a-zA-Z0-9.-]+$ && "$PAGES" =~ ^https://[a-zA-Z0-9.-]+/ ]]
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Build Pages artifact
+        if: steps.config.outputs.ready == 'true'
+        working-directory: src/web
+        env:
+          VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
+          VITE_EDITS_ENABLED: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
+        run: |
+          npm run build
+          printf '%s' "$GITHUB_SHA" > dist/release.txt
+          printf '%s' "$VITE_EDITS_ENABLED" > dist/edits.txt
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          path: src/web/dist
+
+  backend:
+    needs: verify
+    if: needs.verify.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Deploy matching SHA over SSH
+        env:
+          DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
+          DAMS_SSH_USER: ${{ vars.DAMS_SSH_USER }}
+          DAMS_SSH_HOST_KEY: ${{ vars.DAMS_SSH_HOST_KEY }}
+          DAMS_SSH_KEY: ${{ secrets.DAMS_SSH_KEY }}
+          DAMS_EXPECT_EDITS: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
+        run: bash scripts/deploy-demo.sh
+
+  pages:
+    needs: backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: publish
+        uses: actions/deploy-pages@v4
+      - name: Check API, CORS and deployed Pages version
+        env:
+          RELEASE: ${{ github.sha }}
+          DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
+          DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
+          DAMS_EXPECT_EDITS: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
+        run: |
+          STUDIO_ORIGIN="$(python3 -c 'import os,urllib.parse; print("https://"+urllib.parse.urlsplit(os.environ["DAMS_PAGES_URL"]).netloc)')"
+          export STUDIO_ORIGIN
+          for attempt in {1..12}; do
+            echo "Pages smoke check $attempt/12"
+            if bash scripts/verify.sh --check smoke; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+
+  promote:
+    needs: pages
+    if: github.ref == 'refs/heads/dev' && vars.DAMS_PROMOTE_MAIN == '1'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fast-forward main to the verified demo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY/git"
+          [[ "$(gh api "$repo/ref/heads/dev" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          if gh api "$repo/ref/heads/main" --silent; then
+            gh api --method PATCH "$repo/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --silent
+          else
+            gh api --method POST "$repo/refs" -f ref=refs/heads/main -f sha="$GITHUB_SHA" --silent
+          fi
