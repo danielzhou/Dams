@@ -1,6 +1,6 @@
 # Dams MVP · 产品需求与推进顺序
 
-**[A 从零创建](../features/generate-preview/requirement.md) 已完成 P7 发布评估，暂缓上线。** 第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。即使 B、C 都不存在，这条路径也必须完整。
+**[Roadmap · 完成情况、验收计划和后续迭代](../plans/roadmap.md)**。Demo 已部署，A、B 处于 P6 业务验收，C 暂缓。第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。
 
 [产品入口](brief.md) · [变更记录](changelog.md) · 2026-12-15 · [P5 复审](../features/generate-preview/code-review.md) · [P6 验证](../features/generate-preview/testing.md) · [P7 发布结论](../features/generate-preview/release.md)
 
@@ -20,11 +20,11 @@
 
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
-| 1 · [A 从零创建](../features/generate-preview/requirement.md) | 本地验证通过，P7 NO-GO | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
+| 1 · [A 从零创建](../features/generate-preview/requirement.md) | 本地真实数独样例通过，待公网真实生成与 P7 复评 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
 | 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | [P6 本地验证通过，待部署后验收](../features/project-versions/testing.md) | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于 A 本地受测代码。A 与 B 的线上路径均待验收 |
 | 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 已确认暂缓 | 在适用的数值应用上保留用户确认的结果，改版后对比 | A、B 取得真实交付证据，再根据数值工具的使用反馈重评 P1 |
 
-按负责人本轮授权，自动完成 A 的复审、验证和 P7 判断后，B 复核产品选择后进入本地开发。不得以阶段推进代替上线或验收签字。A 的公网条件保持原要求。
+A 的首次 P7 判断为 NO-GO。Demo 部署和版本核验见 [A 的 P6 增补记录](../features/generate-preview/testing.md#7-部署后验证结果)，正式交付仍待业务验收和人工确认。
 
 B 的 [P2 方案](../features/project-versions/solution.md)采用本地双版本加临时候选，试用挂载即计次，每次改版须经用户同意才发送当前版源码。本次优先验收 A、B，C 保留为后续候选。GitHub 上线是产品级交付要求，执行见 [A+B 部署与验收](../plans/ab-deployment.md)。
 
@@ -41,7 +41,7 @@ B 的 [P2 方案](../features/project-versions/solution.md)采用本地双版本
 | E7 | 每个匿名浏览器每天 3 次。平台每天 100 次调用与 1 美元模型预算同时生效，均以北京时间分日。一次创建即使修复成功也只扣个人 1 次，修复另占平台调用和费用。同一浏览器刷新、多标签和重新打开共享余额，最后一次并发只能扣一次。无登录 | A |
 | E8 | 用户自带 Key，显示实际出资方，拒绝不支持的供应商，密钥不留存在作品和日志，失败不自动切换到平台余额 | A |
 
-A 的首次上线要求 E1、E2、A 范围的 E5、E6、E7 和 E8。B 增加 E3。C 增加 E4。MVP 完整发布时 E1–E8 应在同一公开版本可重现。故障分支用受控环境验证，正常路径必须使用真实模型。P6 已完成合成模型的本地检查。尚无真实模型与公网验收证据。
+A 的首次上线要求 E1、E2、A 范围的 E5、E6、E7 和 E8。B 增加 E3。C 增加 E4。MVP 完整发布时 E1–E8 应在同一公开版本可重现。故障分支用受控环境验证，正常路径必须使用真实模型。当前各项证据和待验收条件见 [Roadmap](../plans/roadmap.md)。
 
 ## 4. 产品级约束与待确认项
 

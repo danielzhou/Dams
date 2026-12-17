@@ -103,6 +103,12 @@ P4 和 P5 退出 0，证据分别为 `logs/verify-20261217T181217-21f20c31/run.j
 
 本次排查合计 7 次主动创建及 1 次自动修复，账本按峰时估算共 38,381 微美元。测试使用独立浏览器上下文，未覆盖原浏览器记录。本地修复待用户体验，远端仍为原部署。memory 归档见 [真实模型的作品格式兼容](../../../memory/feature_generate_preview.md)。
 
+### 7d2889e 的 Demo 更新
+
+负责人确认推送。2026-12-18 本机在干净提交运行 `bash scripts/verify.sh --check preflight --check lint --check test --check integration` 和 `bash scripts/check-delivery.sh` 均退出 0，证据见 [Roadmap §2](../../plans/roadmap.md#2-实际验收记录)。[GitHub Actions](https://github.com/danielzhou/Dams/actions/runs/50127870990) 完成静态 Linux 二进制构建、双开关启动、SSH 更新与 Pages 发布，功能分支跳过 promote。CI 和本机均验证两端 SHA 及 CORS，后者执行 `bash scripts/verify.sh --check smoke` 退出 0，见 `logs/verify-20261217T184017-9ac31d93/run.json`。
+
+首次匿名会话可用余额 3/3，平台不可用、改版关闭、个人模型 0 个。未发起新的付费生成。此轮完成部署复核，仍需公网真实验收和人工签收。
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。
@@ -119,8 +125,8 @@ P4 和 P5 退出 0，证据分别为 `logs/verify-20261217T181217-21f20c31/run.j
 
 - 来源代理：测试验证代理。目标代理：总控代理，仅评估 P7 放行与否。
 - 输入：[需求](requirement.md)、[方案](solution.md)、[闸门](gate-review.md)、[开发](development.md)、[复审](code-review.md)。
-- 结论：本地 38 项通过，1 个服务入口在单测中跳过并在集成中运行，线上两项未执行。证据见 §6。
-- 阻塞项及风险：人工部署、线上验证和供应商准入缺失。P6 整体不能标记通过。
+- 结论：当前 A+B 本机联合测试 85 项通过，服务夹具在集成中运行。公网冒烟已通过，真实业务 E2E 待执行。证据见 §6、§7。
+- 阻塞项及风险：公网平台真实生成、个人授权、现场回退与人工验收待补。P6 整体待确认。
 - 人工确认：已获继续至 P7 的授权，未获上线授权，无现场验收签字。
 - 下一步建议：记录禁止上线结论和补验清单。
 - memory 归档状态：本阶段无新设计决策，无需更新。
