@@ -15,9 +15,16 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { Authorization, Composer, type Catalog } from "./Composer";
+import {
+  Authorization,
+  Composer,
+  channelError,
+  type Access,
+  type Catalog,
+} from "./Composer";
 import {
   save,
+  type Settlement,
   errorText,
   type Client,
   type Model,
@@ -41,9 +48,9 @@ type Props = {
   project: Project;
   client: Client;
   frame: RefObject<HTMLDivElement | null>;
-  refresh: () => Promise<boolean>;
+  refresh: () => Promise<Access | undefined>;
   catalog?: Catalog;
-  channelReady: boolean;
+  channelIssue: string;
   provider?: Model;
   setProvider: (m?: Model) => void;
   busy: (lock: boolean) => void;
@@ -53,7 +60,7 @@ type Props = {
   display: (a: Artifact) => void;
   label: (v: string) => void;
   initialRepaired: boolean;
-  initialSettling: boolean;
+  initialSettling?: Settlement;
 };
 type Choice =
   { type: "send"; req: EditRequest } | { type: "restore" | "discard" };
@@ -146,7 +153,7 @@ export function VersionPanel({
   frame,
   refresh,
   catalog,
-  channelReady,
+  channelIssue,
   provider,
   setProvider,
   busy,
@@ -288,7 +295,7 @@ export function VersionPanel({
   function ask(value = text) {
     if (
       !canEdit ||
-      !channelReady ||
+      !!channelIssue ||
       operation.current ||
       viewing ||
       choice ||
@@ -306,6 +313,17 @@ export function VersionPanel({
       setChoice({ type: "send", req });
     } catch (e) {
       setError(errorText(e));
+    }
+  }
+  async function authorize(req?: EditRequest) {
+    const access = await refresh();
+    if (!access || typeof access.catalog.editsAvailable !== "boolean")
+      throw Error("NETWORK");
+    if (!access.catalog.editsAvailable || !writable.current)
+      throw Error("EDITS_DISABLED");
+    if (req) {
+      const reason = channelError(access, req.provider);
+      if (reason) throw Error(reason);
     }
   }
   async function send(req: EditRequest) {
@@ -328,8 +346,7 @@ export function VersionPanel({
     display(project.artifact);
     try {
       // 确认弹窗打开后开关可能已变，发送源码前再次读取。
-      if (!canEdit || !channelReady || !(await refresh()) || !writable.current)
-        throw Error("EDITS_DISABLED");
+      await authorize(req);
       ctrl.signal.throwIfAborted();
       const result = await executeEdit(client, req, frame.current, ctrl, {
         progress: (m) => {
@@ -389,7 +406,7 @@ export function VersionPanel({
     setSaving(true);
     setError("");
     try {
-      if (!(await refresh())) throw Error("EDITS_DISABLED");
+      await authorize();
       const next = transition(project, candidate);
       const layer = overlay.current;
       const preview = layer.querySelector("iframe");
@@ -421,9 +438,12 @@ export function VersionPanel({
       );
     } catch (e) {
       setError(
-        ["STORE_CONFLICT", "PREVIEW_UNAVAILABLE", "EDITS_DISABLED"].includes(
-          (e as Error).message,
-        )
+        [
+          "STORE_CONFLICT",
+          "PREVIEW_UNAVAILABLE",
+          "EDITS_DISABLED",
+          "NETWORK",
+        ].includes((e as Error).message)
           ? errorText(e)
           : "保存失败，原版未变。请重试保存，不会再次调用模型。",
       );
@@ -478,7 +498,8 @@ export function VersionPanel({
           <div className="save">
             <Check size={16} />
             {notice || "已保存在此浏览器"}
-            {initialSettling && " · 额度待确认"}
+            {initialSettling === "pending" && " · 额度待确认"}
+            {initialSettling === "unknown" && " · 无法确认是否扣次"}
           </div>
         )}
         {repaired && !history && (
@@ -584,13 +605,11 @@ export function VersionPanel({
                   接受此范围
                 </button>
               )}
-              {!channelReady && (
-                <p className="notice">
-                  当前模型暂不可用，请刷新状态或选择已开放的渠道。
-                </p>
+              {channelIssue && (
+                <p className="notice">{errorText(Error(channelIssue))}</p>
               )}
               <Composer
-                canStart={channelReady}
+                canStart={!channelIssue}
                 edit
                 text={text}
                 setText={setText}

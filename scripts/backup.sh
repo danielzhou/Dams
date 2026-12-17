@@ -7,7 +7,8 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [[ "$DAMS_DB" = /* && -f "$DAMS_DB" && "$DAMS_BACKUP_DIR" = /* && -d "$DAMS_BACKUP_DIR" ]]
 command -v age >/dev/null
 mkdir -p "$PROJECT_ROOT/logs"
-export EVIDENCE="$(mktemp -d "$PROJECT_ROOT/logs/backup-XXXXXX")"
+EVIDENCE="$(mktemp -d "$PROJECT_ROOT/logs/backup-XXXXXX")"
+export EVIDENCE
 python3 - <<'PY'
 import os, sqlite3, subprocess, json, time
 from pathlib import Path

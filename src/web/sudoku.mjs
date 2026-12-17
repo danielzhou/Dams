@@ -106,10 +106,16 @@ async function play(page, frame) {
   if (input || !(await key.count())) await page.keyboard.press(String(digit));
   else await key.last().click();
   let current = await readBoard(frame);
-  if (current.values[index] !== digit && !input) {
+  // Some generated boards require choosing a number before touching the cell.
+  if (current.values[index] !== digit) {
     const pad = frame.getByText(String(digit), { exact: true });
-    if (await pad.count()) await pad.last().click();
+    if (!input && !(await key.count()) && (await pad.count()))
+      await pad.last().click();
     current = await readBoard(frame);
+    if (current.values[index] !== digit) {
+      await cell.click();
+      current = await readBoard(frame);
+    }
   }
   assert.equal(current.values[index], digit, "未能填入正确数字");
   assert(
@@ -123,6 +129,7 @@ async function play(page, frame) {
     index,
     digit,
   );
+  return values;
 }
 
 export async function checkSudoku(page, fixture) {
@@ -146,12 +153,45 @@ export async function checkSudoku(page, fixture) {
   };
   const title = "晚间数独";
   const heading = () => frame().getByText(title, { exact: false }).first();
+  if (fixture)
+    await page.route("**/outcome", async (r) => {
+      if (r.request().method() !== "POST") return r.continue();
+      const response = await r.fetch();
+      assert(response.ok());
+      return r.abort();
+    });
   await page
     .getByRole("textbox")
     .fill("给我写个简单的数独吧，最简单的demo我看下。");
   await click("开始创建");
   await waitForModel("当前 V1");
-  await play(page, frame());
+  const original = await play(page, frame());
+  if (fixture) {
+    await page.getByText(/无法确认是否扣次/).waitFor();
+    await page.unroute("**/outcome");
+    const quota = "**/v1/quota";
+    let sent = 0;
+    page.on("request", (r) => {
+      if (r.url().endsWith("/edits") && r.method() === "POST") sent++;
+    });
+    await page.getByRole("textbox").fill("标题改成晚间数独");
+    await click("修改");
+    await page.route(quota, async (r) => {
+      if (r.request().method() !== "GET") return r.continue();
+      const response = await r.fetch();
+      return r.fulfill({
+        response,
+        json: { ...(await response.json()), available: 0 },
+      });
+    });
+    await click("同意并发送");
+    await page.getByText("今日剩余 0", { exact: false }).first().waitFor();
+    await page.locator("button.primary:disabled").first().waitFor();
+    assert.equal(sent, 0);
+    await page.unroute(quota);
+    await page.locator(".quota").click();
+    await page.getByText("今日剩余 2", { exact: false }).first().waitFor();
+  }
   await page
     .getByRole("textbox")
     .fill(
@@ -178,12 +218,47 @@ export async function checkSudoku(page, fixture) {
     await label("候选 V2").waitFor();
     await page.unroute(endpoint);
     await click("当前只读，刷新状态");
-  }
-  await click("采用此版");
+    await page.locator(".rev-actions button.primary:enabled").waitFor();
+    // Delay the adoption read until a later quota refresh has already completed.
+    let unblock, entered;
+    const hold = new Promise((r) => (unblock = r)),
+      started = new Promise((r) => (entered = r));
+    await page.route(
+      endpoint,
+      async (r) => {
+        if (r.request().method() !== "GET") return r.continue();
+        entered();
+        await hold;
+        return r.continue();
+      },
+      { times: 1 },
+    );
+    await click("采用此版");
+    let deadline;
+    try {
+      await Promise.race([
+        started,
+        new Promise((_, reject) => {
+          deadline = setTimeout(
+            () => reject(Error("未收到采用校验请求")),
+            8000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(deadline);
+    }
+    const got = page.waitForResponse(
+      (r) => r.url().endsWith("/providers") && r.request().method() === "GET",
+    );
+    await page.locator(".quota").click();
+    await (await got).finished();
+    unblock();
+  } else await click("采用此版");
   await label("当前 V2").waitFor();
   await reopen("当前 V2");
   await heading().waitFor();
-  await play(page, frame());
+  assert.deepEqual(await play(page, frame()), original, "改标题不得改变题面");
   if (fixture) {
     await page.route(endpoint, (r) => r.abort());
     await reopen("当前 V2");
@@ -202,7 +277,11 @@ export async function checkSudoku(page, fixture) {
   await click("确认恢复");
   await label("当前 V1").waitFor();
   await reopen("当前 V1");
-  await readBoard(frame());
+  assert.deepEqual(
+    (await readBoard(frame())).values,
+    original,
+    "恢复题面不一致",
+  );
   assert.equal(await heading().count(), 0);
   console.log(
     "PASS: Sudoku create, rename, adopt V2, reopen, restore V1 and reopen",

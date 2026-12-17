@@ -129,6 +129,20 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 describe("工作区", () => {
+  it("平台额度为零时不能提交新数独", async () => {
+    const previous = q.available;
+    q.available = 0;
+    try {
+      await render();
+      await type("给我写个简单的数独吧，最简单的demo我看下。");
+      expect(
+        document.querySelector<HTMLButtonElement>(".composer .primary")!
+          .disabled,
+      ).toBe(true);
+    } finally {
+      q.available = previous;
+    }
+  });
   it("平台未启用时数独描述不能发出，恢复服务后同一页面解锁", async () => {
     q.platformAvailable = false;
     try {

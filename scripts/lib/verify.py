@@ -10,7 +10,7 @@ from common import CHECKS, ROOT, configuration, evidence_dir, inside, redact, re
 
 DOCS = ['requirement', 'solution', 'gate-review', 'development', 'code-review', 'testing', 'release']
 DEFAULTS = {'P1': [], 'P2': ['test'], 'P3': [], 'P4': ['lint', 'test'],
-            'P5': ['lint', 'test'], 'P6': ['test', 'integration', 'e2e', 'smoke'], 'P7': []}
+            'P5': ['lint', 'test'], 'P6': ['test', 'integration', 'smoke', 'e2e'], 'P7': []}
 
 
 def structure(config):
@@ -94,7 +94,12 @@ def main():
     config = configuration()
     directory = evidence_dir('verify')
     results = []
-    names = args.check if args.check else (['preflight'] + DEFAULTS[args.stage] if args.stage else ['preflight', 'lint', 'test'])
+    names = args.check or ['preflight', 'lint', 'test']
+    if args.stage:
+        # Explicit checks extend the gate. Never let a partial run impersonate a stage.
+        names = list(dict.fromkeys(['preflight', *DEFAULTS[args.stage], *(args.check or [])]))
+        if 'e2e' in names:
+            names.append(names.pop(names.index('e2e')))
     if args.stage:
         selected = DOCS[:int(args.stage[1:])] if args.flow == 'full' else DOCS[3:int(args.stage[1:])]
         missing = [n + '.md' for n in selected if not (ROOT / 'docs/features' / args.feature / (n + '.md')).is_file()]
@@ -102,7 +107,9 @@ def main():
                         'exit_code': 1 if missing else 0, 'detail': missing})
     for name in names:
         start = time.monotonic()
-        if name in ('structure', 'preflight'):
+        if name == 'e2e' and any(r['exit_code'] != 0 for r in results):
+            code, output, command = 3, '前置验证未通过，跳过可能付费的端到端测试', None
+        elif name in ('structure', 'preflight'):
             code, output = structure(config)
             command = None
             if name == 'preflight' and code == 0 and config['checks'].get('preflight', {}).get('command') is not None:

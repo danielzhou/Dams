@@ -1,4 +1,10 @@
-import { Authorization, Composer, type Catalog } from "./Composer";
+import {
+  Authorization,
+  Composer,
+  channelError,
+  type Access,
+  type Catalog,
+} from "./Composer";
 import { VersionPanel } from "./VersionPanel";
 import { interrupted, markEdit } from "./versions";
 import { flushSync } from "react-dom";
@@ -24,6 +30,8 @@ import {
 } from "lucide-react";
 import {
   Client,
+  settle,
+  type Settlement,
   type Model,
   type Project,
   type Quota,
@@ -95,13 +103,12 @@ export function App() {
   const [confirm, setConfirm] = useState(false);
   const [repaired, setRepaired] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
-  const channelReady = provider
-    ? catalog?.models?.some(
-        (m) => m.provider === provider.provider && m.model === provider.model,
-      ) === true
-    : quota?.platformAvailable === true;
-  const canStart = storageReady && channelReady;
-  const [settling, setSettling] = useState(false);
+  const reason = channelError(
+    quota && catalog ? { quota, catalog } : undefined,
+    provider,
+  );
+  const canStart = storageReady && !reason;
+  const [settling, setSettling] = useState<Settlement>();
   const frame = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
@@ -110,27 +117,31 @@ export function App() {
   const locking = useRef(false);
   const home = phase === "home";
   const loading = ["generating", "loading", "repair"].includes(phase);
-  const refreshId = useRef(0);
+  const latest = useRef<Promise<Access | undefined> | null>(null);
   const refresh = async () => {
-    const rev = ++refreshId.current;
-    try {
-      const timeout = AbortSignal.timeout(8000);
-      const [q, c] = await Promise.all([
-        client.request<Quota>("quota", undefined, undefined, timeout),
-        client.request<Catalog>("providers", undefined, undefined, timeout),
-      ]);
-      if (rev === refreshId.current) {
-        setQuota(q);
-        setCatalog(c);
-        return c.editsAvailable === true;
-      }
-    } catch {
-      if (rev === refreshId.current) {
-        setQuota(undefined);
-        setCatalog(undefined);
-      }
+    const timeout = AbortSignal.timeout(8000);
+    const read = Promise.all([
+      client.request<Quota>("quota", undefined, undefined, timeout),
+      client.request<Catalog>("providers", undefined, undefined, timeout),
+    ]).then(
+      ([quota, catalog]) => ({ quota, catalog }),
+      () => undefined,
+    );
+    latest.current = read;
+    const result = await read;
+    if (latest.current === read) {
+      setQuota(result?.quota);
+      setCatalog(result?.catalog);
     }
-    return false;
+    // A focus or receipt refresh can supersede an operation's own read.
+    // Follow it instead of interpreting an older response as a disabled flag.
+    let current: Promise<Access | undefined> = read;
+    let state: Access | undefined = result;
+    while (latest.current && latest.current !== current) {
+      current = latest.current;
+      state = await current;
+    }
+    return state;
   };
   useEffect(() => {
     restore()
@@ -177,7 +188,7 @@ export function App() {
     setMessages([]);
     setProposal("");
     setSmall(false);
-    setSettling(false);
+    setSettling(undefined);
     locking.current = false;
     refresh();
   }
@@ -323,22 +334,13 @@ export function App() {
           continue;
         }
         if (!provider) {
-          setSettling(true);
-          const report = () =>
-            client.request<Quota>("generations/" + id + "/outcome", {
-              ...meta,
-              result: failed ? "failed" : "mounted",
-            });
-          void report()
-            .catch(() => report())
-            .then((q) => {
-              if (!signal.aborted) {
-                refreshId.current++;
-                setQuota(q);
-                setSettling(false);
-              }
-            })
-            .catch(() => {});
+          setSettling("pending");
+          void settle(client, id, meta, !!failed).then((state) => {
+            if (!signal.aborted) {
+              setSettling(state);
+              void refresh();
+            }
+          });
         }
         if (failed) throw Error("PREVIEW_FAILED");
         const next: Project = {
@@ -507,7 +509,7 @@ export function App() {
                 frame={frame}
                 refresh={refresh}
                 catalog={catalog}
-                channelReady={channelReady}
+                channelIssue={reason}
                 provider={provider}
                 setProvider={setProvider}
                 busy={setEditingBusy}
@@ -589,7 +591,8 @@ export function App() {
                           已保存在此浏览器
                         </>
                       )}
-                      {settling && " · 额度待确认"}
+                      {settling === "pending" && " · 额度待确认"}
+                      {settling === "unknown" && " · 无法确认是否扣次"}
                     </div>
                   )}
                 </div>

@@ -8,13 +8,25 @@ import {
   KeyRound,
   Sparkles,
 } from "lucide-react";
-import type { Model } from "./core";
+import type { Model, Quota } from "./core";
 export type Catalog = {
   models: Model[] | null;
   keyOrigin: string;
   fixture: boolean;
   editsAvailable?: boolean;
 };
+export type Access = { quota: Quota; catalog: Catalog };
+export function channelError(access?: Access, provider?: Model) {
+  if (!access) return "NETWORK";
+  if (provider)
+    return access.catalog.models?.some(
+      (m) => m.provider === provider.provider && m.model === provider.model,
+    )
+      ? ""
+      : "PROVIDER_DISABLED";
+  if (!access.quota.platformAvailable) return "SERVICE_UNAVAILABLE";
+  return access.quota.available > 0 ? "" : "PERSONAL_QUOTA_EXHAUSTED";
+}
 type Props = {
   home?: boolean;
   edit?: boolean;

@@ -11,28 +11,25 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: false
+env:
+  RELEASE: ${{ inputs.release }}
+  DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
+  DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.release }}
           persist-credentials: false
+      - run: bash scripts/lib/pages.sh check-api
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Build static workspace only
+      - run: npm ci --ignore-scripts
         working-directory: src/web
-        env:
-          VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
-          EXPECTED_RELEASE: ${{ inputs.release }}
-        run: |
-          set -euo pipefail
-          [[ "$EXPECTED_RELEASE" == "$GITHUB_SHA" ]]
-          [[ "$VITE_API_ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]]
-          npm ci --ignore-scripts
-          npm run build
-          printf '%s' "$GITHUB_SHA" > dist/release.txt
+      - run: bash scripts/lib/pages.sh build
       - uses: actions/upload-pages-artifact@v4
         with:
           path: src/web/dist
@@ -47,5 +44,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release }}
+          persist-credentials: false
+      - run: bash scripts/lib/pages.sh check-api
       - id: publish
         uses: actions/deploy-pages@v4
+      - run: bash scripts/lib/pages.sh check-live

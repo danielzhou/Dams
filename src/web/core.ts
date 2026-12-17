@@ -405,3 +405,28 @@ export function asSource(a: Artifact) {
     "\n</script>\n</body>\n</html>"
   );
 }
+
+// Retry only the idempotent receipt. An aggregate balance cannot confirm a request.
+export type Settlement = "pending" | "confirmed" | "unknown";
+export async function settle(
+  client: Client,
+  id: string,
+  proof: object,
+  failed: boolean,
+): Promise<Settlement> {
+  const receipt = { ...proof, result: failed ? "failed" : "mounted" };
+  for (let i = 0; i < 2; i++) {
+    try {
+      await client.request(
+        "generations/" + id + "/outcome",
+        receipt,
+        undefined,
+        AbortSignal.timeout(8000),
+      );
+      return "confirmed";
+    } catch {
+      // Both attempts use the same request and artifact identifiers.
+    }
+  }
+  return "unknown";
+}

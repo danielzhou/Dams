@@ -6,7 +6,8 @@ umask 077
 # never the working tree, private configuration or credentials.
 if [[ "${1:-}" == --copy-upgrade ]]; then
   cd "$(dirname "$0")/.."
-  sha="$(git rev-parse HEAD)"
+  sha="$(git log -1 --format=%H -- . ':(exclude)docs/**' ':(exclude)memory/**' ':(exclude)README.md')"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
   {
     cat <<'START'
 (
@@ -17,7 +18,7 @@ cd "$(mktemp -d)"
 base64 -d <<'DAMS_PUBLIC_OPS' | tar xzf -
 START
     git archive --format=tar.gz "$sha" deploy/{dams.service,receive-demo.sh} \
-      scripts/{deploy-dams,deploy-lighthouse,backup,check-smoke}.sh scripts/lib/lighthouse-config.sh |
+      scripts/{deploy-dams,deploy-lighthouse,backup,check-smoke}.sh scripts/lib/{lighthouse-config.sh,retention.py} |
       base64 | fold -w 76
     printf '\nDAMS_PUBLIC_OPS\nbash scripts/deploy-lighthouse.sh migrate %s\n)\n' "$sha"
   } | pbcopy

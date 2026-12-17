@@ -2,6 +2,7 @@ name: Dams Demo
 on:
   push:
     branches: [feat/project-versions, dev]
+    paths-ignore: ['docs/**', 'memory/**', 'README.md']
   workflow_dispatch:
 
 permissions:
@@ -63,12 +64,11 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Build Pages artifact
         if: steps.config.outputs.ready == 'true'
-        working-directory: src/web
         env:
-          VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
-        run: |
-          npm run build
-          printf '%s' "$GITHUB_SHA" > dist/release.txt
+          RELEASE: ${{ github.sha }}
+          DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
+          DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
+        run: bash scripts/lib/pages.sh build
       - uses: actions/upload-pages-artifact@v4
         if: steps.config.outputs.ready == 'true'
         with:
@@ -121,6 +121,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Verify active API before publishing
+        env:
+          RELEASE: ${{ github.sha }}
+          DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
+          DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
+        run: bash scripts/lib/pages.sh check-api
       - id: publish
         uses: actions/deploy-pages@v4
       - name: Check API, CORS and deployed Pages version
@@ -128,15 +134,7 @@ jobs:
           RELEASE: ${{ github.sha }}
           DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
           DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
-        run: |
-          STUDIO_ORIGIN="$(python3 -c 'import os,urllib.parse; print("https://"+urllib.parse.urlsplit(os.environ["DAMS_PAGES_URL"]).netloc)')"
-          export STUDIO_ORIGIN
-          for attempt in {1..12}; do
-            echo "Pages smoke check $attempt/12"
-            if bash scripts/verify.sh --check smoke; then exit 0; fi
-            sleep 10
-          done
-          exit 1
+        run: bash scripts/lib/pages.sh check-live
 
   promote:
     needs: pages

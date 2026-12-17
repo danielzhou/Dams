@@ -18,7 +18,8 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 source "$PROJECT_ROOT/scripts/lib/lighthouse-config.sh"
 action="${1:-}"
 case "$action" in
-  start|stop|restart) [[ $# -eq 1 ]] || fail "不接受附加参数" ;;
+  start|stop|restart|status|logs|retention) [[ $# -eq 1 ]] || fail "不接受附加参数" ;;
+  prune) [[ $# == 2 && "$2" == --apply ]] || fail '先执行 dams retention 预览，再使用 dams prune --apply' ;;
   prepare) [[ $# -eq 1 ]] || fail '用法：deploy-lighthouse.sh prepare' ;;
   proxy)
     [[ $# -eq 2 && "$2" == /* && -f "$2" ]] ||
@@ -30,7 +31,7 @@ case "$action" in
     RELEASE="$2"
     export RELEASE
     ;;
-  *) fail '用法：deploy-lighthouse.sh prepare | start | restart | stop | migrate <SHA> | proxy <Caddyfile> | check <SHA> | deploy <SHA>' ;;
+  *) fail '用法：deploy-lighthouse.sh prepare | start | restart | stop | status | logs | retention | prune --apply | migrate <SHA> | proxy <Caddyfile> | check <SHA> | deploy <SHA>' ;;
 esac
 
 [[ "$(uname -s)" == Linux && "$(id -u)" != 0 ]] ||
@@ -60,6 +61,7 @@ prepare() {
   fi
   cmp -s "$unit" "$PROJECT_ROOT/deploy/dams.service" ||
     fail "现有服务单元与送测单元不同，请人工核对：$unit"
+  dams_install_cli
   printf '请编辑 %s 和 %s，然后运行 check <SHA>。\n' "$DAMS_SERVICE_ENV" "$operator_env"
 }
 
@@ -76,7 +78,7 @@ check_source() {
 }
 
 check() {
-  local command_name file
+  local command_name
   local required=(curl python3 systemctl journalctl stat sha256sum flock age)
   if [[ -z "${DAMS_BINARY:-}" ]]; then
     required+=(git go cc)
@@ -93,39 +95,15 @@ check() {
     fail '无法连接用户级 systemd，请确认以部署账号进入正常登录会话。'
   cmp -s "$unit" "$PROJECT_ROOT/deploy/dams.service" ||
     fail '请先运行 prepare 并核对用户级服务单元。'
-  for file in "$DAMS_SERVICE_ENV" "$operator_env"; do
-    [[ -f "$file" && ! -L "$file" && -O "$file" && "$(stat -c '%a' "$file")" =~ ^(400|600)$ ]] ||
-      fail "请确认配置文件归当前用户所有，权限为 600 或 400：$file"
-  done
-  unset STUDIO_ORIGIN APP_PORT DAMS_DB DAMS_SECRET DEEPSEEK_API_KEY DAMS_VERIFIED_RATES
-  unset DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE DAMS_PUBLIC_API AGE_RECIPIENT
-  dams_check_override
-  dams_load_env "$DAMS_SERVICE_ENV" STUDIO_ORIGIN APP_PORT DAMS_DB DAMS_SECRET DEEPSEEK_API_KEY \
-    DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE
+  dams_private_file "$operator_env"
+  unset DAMS_PUBLIC_API AGE_RECIPIENT
   dams_load_env "$operator_env" DAMS_PUBLIC_API AGE_RECIPIENT
-  : "${DAMS_SECRET:=}"
-  local origin='^https://[A-Za-z0-9][A-Za-z0-9.-]*$'
-  [[ "${STUDIO_ORIGIN:-}" =~ $origin && "${DAMS_PUBLIC_API:-}" =~ $origin ]] ||
-    fail 'STUDIO_ORIGIN 与 DAMS_PUBLIC_API 须为纯 HTTPS origin，去掉路径和尾斜杠。'
-  [[ "${APP_PORT:-}" =~ ^(8080|18087)$ && "${DAMS_DB:-}" == /* && -w "$(dirname "$DAMS_DB")" &&
-     ${#DAMS_SECRET} -ge 32 ]] || fail '检查 APP_PORT（8080 或 18087）、可写持久账本目录和 DAMS_SECRET。'
-  export APP_PORT
-  [[ "${DAMS_EDITS_ENABLED:-}" =~ ^[01]$ && "${DAMS_VERIFIED_RATES:-}" =~ ^[01]$ ]] ||
-    fail 'DAMS_EDITS_ENABLED 与 DAMS_VERIFIED_RATES 必须填 0 或 1。'
-  if [[ "$DAMS_VERIFIED_RATES" == 1 && -z "${DEEPSEEK_API_KEY:-}" ]]; then
-    fail '开启平台计费前需填写已批准的 DEEPSEEK_API_KEY。'
-  fi
+  [[ "$DAMS_PUBLIC_API" =~ ^https://[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || fail '请检查 DAMS_PUBLIC_API。'
   if [[ -L "$DAMS_INSTALL/current" ]]; then
-    [[ "${AGE_RECIPIENT:-}" == age1* ]] || fail '已有后端版本，请填写加密备份的 AGE_RECIPIENT 公钥。'
-    local active_db
-    active_db="$(dams_current_db "$DAMS_INSTALL/current")"
-    [[ "$active_db" == "$DAMS_DB" && -f "$DAMS_DB" ]] ||
-      fail '已上线的版本必须沿用同一账本，迁移请单独评审。'
+    [[ "${AGE_RECIPIENT:-}" == age1* ]] || fail '已有后端版本，请填写加密备份公钥。'
   fi
-  DAMS_EXPECT_EDITS="$DAMS_EDITS_ENABLED"
-  export STUDIO_ORIGIN DAMS_PUBLIC_API DAMS_DB DAMS_EXPECT_EDITS AGE_RECIPIENT
-  export GOTOOLCHAIN=local CGO_ENABLED=1
-  unset DAMS_SECRET DEEPSEEK_API_KEY
+  dams_validate_service
+  export DAMS_PUBLIC_API AGE_RECIPIENT GOTOOLCHAIN=local CGO_ENABLED=1
   printf '预检通过。送测提交 %s，改版开关 %s。\n' "$RELEASE" "$DAMS_EXPECT_EDITS"
 }
 
@@ -135,13 +113,10 @@ if [[ "$action" == migrate ]]; then
   [[ "$(id -un)" == dams ]] || fail '请以 dams 用户迁移。'
   exec 8>"$config_dir/receive.lock"
   flock -n 8 || fail '接收器正在工作，请稍后再试。'
-  exec 9>"$DAMS_INSTALL/.deployment.lock"
-  flock -n 9 || fail '已有部署在执行。'
+  dams_lock
   active="$DAMS_INSTALL/current"
   grep -Fxq "RELEASE=$RELEASE" "$active/version.env" || fail '当前程序与迁移包版本不同。'
-  dams_check_override
-  [[ -f "$DAMS_SERVICE_ENV" && ! -L "$DAMS_SERVICE_ENV" && -O "$DAMS_SERVICE_ENV" &&
-     "$(stat -c '%a' "$DAMS_SERVICE_ENV")" =~ ^(400|600)$ ]] || fail '请检查 .env 属主和权限 600。'
+  dams_validate_service
   dams_check_runtime "$active/dams" "$DAMS_SERVICE_ENV"
   ops="$HOME/.local/share/dams/ops"
   cmp -s "$unit" "$ops/deploy/dams.service" || fail '现有服务单元有自定义改动，请先核对。'
@@ -151,46 +126,43 @@ if [[ "$action" == migrate ]]; then
   echo "原运维文件备份 $backup"
   cd "$PROJECT_ROOT"
   install -m 700 scripts/{deploy-lighthouse,deploy-dams,backup,check-smoke}.sh "$ops/scripts/"
-  install -m 600 scripts/lib/lighthouse-config.sh "$ops/scripts/lib/"
+  install -m 600 scripts/lib/{lighthouse-config.sh,retention.py} "$ops/scripts/lib/"
   install -m 600 deploy/dams.service "$ops/deploy/"
   install -m 644 deploy/dams.service "$unit"
   install -m 700 deploy/receive-demo.sh "$config_dir/receive-demo.sh"
+  dams_install_cli
   systemctl --user daemon-reload
-  echo '已安装。核对 .env 后执行 bash ~/.local/share/dams/ops/scripts/deploy-lighthouse.sh restart'
+  echo '已安装。运行 ~/.local/bin/dams status 查看服务。'
   exit 0
 fi
 
-# Day-to-day service control uses the active binary, without building or deploying.
-if [[ "$action" == stop ]]; then
-  exec systemctl --user stop dams.service
-fi
-if [[ "$action" == start || "$action" == restart ]]; then
-  exec 9>"$DAMS_INSTALL/.deployment.lock"
-  flock -n 9 || fail '已有部署在执行。'
-  cfg="$DAMS_SERVICE_ENV"
-  active="$DAMS_INSTALL/current"
-  cmp -s "$unit" "$PROJECT_ROOT/deploy/dams.service" || fail '请先迁移用户服务单元。'
-  dams_check_override
-  [[ -f "$cfg" && ! -L "$cfg" && -O "$cfg" && "$(stat -c '%a' "$cfg")" =~ ^(400|600)$ ]] ||
-    fail "请检查 $cfg 的属主和权限 600。"
-  db="$(dams_current_db "$active")"
-  [[ -f "$db" ]] && grep -Fxq "DAMS_DB=$db" "$cfg" || fail '请保持原账本路径。'
-  dams_check_runtime "$active/dams" "$cfg"
-  port="$(sed -n 's/^APP_PORT=//p' "$cfg")"
-  [[ "$port" =~ ^(8080|18087)$ ]] || fail '请设置 APP_PORT=8080 或 18087。'
-  systemctl --user daemon-reload
-  systemctl --user "$action" dams.service
-  version="$(sed -n 's/^RELEASE=//p' "$active/version.env")"
-  for _ in {1..20}; do
-    if curl -q -fsS --max-time 2 "http://127.0.0.1:$port/healthz" 2>/dev/null |
-      python3 -c 'import json,sys; h=json.load(sys.stdin); sys.exit(h.get("release") != sys.argv[1] or h.get("fixture") is not False)' "$version" 2>/dev/null; then
-      echo "Dams ready $version"
-      exit 0
-    fi
-    sleep 1
-  done
-  fail '未就绪，请检查 dams.service 启动日志。'
-fi
+active="$DAMS_INSTALL/current"
+case "$action" in
+  status)
+    systemctl --user show dams.service -p ActiveState -p SubState -p MainPID -p UnitFileState
+    dams_validate_service
+    curl -q -fsS --max-time 3 "http://127.0.0.1:$APP_PORT/healthz"
+    dams_ready "$(sed -n 's/^RELEASE=//p' "$active/version.env")" || fail '进程、版本或开关与预期不一致。'
+    exit 0 ;;
+  logs) exec journalctl --user -u dams.service -n 80 --no-pager -o cat ;;
+  retention|prune)
+    dams_lock
+    exec python3 "$PROJECT_ROOT/scripts/lib/retention.py" "$action" ;;
+  stop)
+    dams_lock
+    exec systemctl --user stop dams.service ;;
+  start|restart)
+    dams_lock
+    cmp -s "$unit" "$PROJECT_ROOT/deploy/dams.service" || fail '请先迁移用户服务单元。'
+    dams_validate_service
+    dams_check_runtime "$active/dams" "$DAMS_SERVICE_ENV"
+    version="$(sed -n 's/^RELEASE=//p' "$active/version.env")"
+    systemctl --user daemon-reload
+    systemctl --user "$action" dams.service
+    dams_wait_ready "$version" || fail '未就绪，请检查 dams logs。'
+    echo "Dams ready $version"
+    exit 0 ;;
+esac
 if [[ "$action" == prepare ]]; then
   prepare
   exit 0
@@ -214,8 +186,7 @@ printf '预检记录 %s\n' "$precheck"
 if [[ "$action" == deploy ]]; then
   command -v flock >/dev/null || fail '缺少依赖：flock'
   [[ -d "$DAMS_INSTALL" ]] || fail '请先运行 prepare。'
-  exec 9>"$DAMS_INSTALL/.deployment.lock"
-  flock -n 9 || fail '已有部署在执行，请等待同一主机的部署结束。'
+  dams_lock
 fi
 check
 if [[ "$action" == deploy ]]; then

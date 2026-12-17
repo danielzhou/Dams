@@ -13,6 +13,7 @@ case "${1:?expected check}" in
   build) go build -o "$PROJECT_ROOT/logs/dams-build" .
     cd web; npm run build ;;
   test)
+    python3 "$PROJECT_ROOT/scripts/lib/test_verify.py"
     report="$(mktemp "$PROJECT_ROOT/logs/go-test-XXXXXX")"
     go test -race -count=1 -coverprofile="$report.cover" -json ./... > "$report" || { grep '"Output"' "$report" | tail -30; exit 1; }
     python3 - "$report" <<'PY'
@@ -25,7 +26,8 @@ PY
     cd web; npm run test ;;
   integration)
     export VITE_API_ORIGIN=http://127.0.0.1:18080
-    export DAMS_EVIDENCE="$(mktemp -d "$PROJECT_ROOT/logs/browser-XXXXXX")"
+    DAMS_EVIDENCE="$(mktemp -d "$PROJECT_ROOT/logs/browser-XXXXXX")"
+    export DAMS_EVIDENCE
     export DAMS_TEST_BINARY="$PROJECT_ROOT/logs/dams-fixture"
     echo "浏览器证据 $DAMS_EVIDENCE"
     go test -c -o "$DAMS_TEST_BINARY" .

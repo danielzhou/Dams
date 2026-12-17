@@ -24,6 +24,7 @@ from pathlib import Path
 import re
 import secrets
 import socket
+import sqlite3
 from string import Template
 import subprocess
 import sys
@@ -41,9 +42,9 @@ command = Template(re.search(r'"(binary [^"]+)"', sender).group(1))
 pattern = re.search(r"^pattern='([^']+)'", receiver, re.M).group(1)
 for branch in ("dev", "feat/project-versions"):
     message = command.substitute(GITHUB_REF_NAME=branch, GITHUB_RUN_NUMBER="123",
-                                 GITHUB_SHA=release, legacy_edits="1", DAMS_BINARY_SHA256=digest)
+                                 GITHUB_SHA=release, DAMS_BINARY_SHA256=digest)
     match = re.fullmatch(pattern, message)
-    if not match or match.groups() != (branch, "123", release, "1", digest):
+    if not match or match.groups() != (branch, "123", release, "0", digest):
         sys.exit("SSH command and receiver mismatch")
 if re.fullmatch(pattern, f"deploy {release} 1") or re.fullmatch(pattern, message[:-1]):
     sys.exit("Receiver accepted a legacy or malformed request")
@@ -84,6 +85,22 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
         diagnostic = rejected.stdout + rejected.stderr
         if rejected.returncode != 1 or "DEEPSEEK_API_KEY" not in diagnostic or secret in diagnostic:
             sys.exit("Missing key must fail before opening the ledger, with a safe field name")
+        # A losing process may neither report success nor recover another owner's work.
+        if enabled == "1":
+            with sqlite3.connect(env["DAMS_DB"]) as db:
+                db.execute("INSERT INTO requests(subject,id,state,expires) VALUES('fixture','busy','running',?)",
+                           (int(time.time())+180,))
+            db.close()
+            with socket.socket() as busy:
+                busy.bind(("127.0.0.1", port))
+                busy.listen()
+                conflict = subprocess.run([binary], env=env, cwd=root, capture_output=True, timeout=5)
+                if conflict.returncode == 0 or b"listen_failed" not in conflict.stdout or b'"msg":"start"' in conflict.stdout:
+                    sys.exit("Port collision was not reported correctly")
+            with sqlite3.connect(env["DAMS_DB"]) as db:
+                if db.execute("SELECT state FROM requests WHERE id='busy'").fetchone() != ("running",):
+                    sys.exit("Failed start mutated ledger")
+            db.close()
         process = subprocess.Popen([current / "dams"], env=env, cwd=root, stdout=subprocess.DEVNULL)
         try:
             for attempt in range(80):
@@ -98,6 +115,12 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
                 sys.exit("Go service readiness timed out")
             if health != {"fixture": False, "release": release, "editsEnabled": enabled == "1"}:
                 sys.exit("Unexpected version, fixture or edit flag")
+            with socket.socket() as spare:
+                spare.bind(("127.0.0.1",0))
+                alternate = str(spare.getsockname()[1])
+            duplicate = subprocess.run([binary],env=dict(env,APP_PORT=alternate),cwd=root,capture_output=True,timeout=5)
+            if not duplicate.returncode or b"ledger_lock_failed" not in duplicate.stdout:
+                sys.exit("Duplicate ledger owner not rejected")
             if not credential:
                 credential = request("/v1/identities")["credential"]
             session = request("/v1/sessions", credential)
@@ -111,5 +134,6 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
         finally:
             if process.poll() is None:
                 process.terminate()
-                process.wait(timeout=10)
+                if process.wait(timeout=10) != 0:
+                    sys.exit("SIGTERM did not stop cleanly")
 PY

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function checkEditAcceptance(
-  page,
-  { firstEditOnly = false } = {},
-) {
+export async function checkEditAcceptance(page) {
   const calls = [];
   const observe = (request) => {
     if (request.method() === "POST" && request.url().endsWith("/v1/edits"))
@@ -43,10 +40,6 @@ export async function checkEditAcceptance(
     await reopen("当前 V2");
     await view().getByText("周三晚场", { exact: false }).first().waitFor();
     assert.equal(calls.length, 1);
-    if (firstEditOnly) {
-      assert.equal(calls[0].postDataJSON().sourceApproved, true);
-      return;
-    }
 
     await change(
       "只改标题为「球友俱乐部」，保留周三晚场和其他内容。",

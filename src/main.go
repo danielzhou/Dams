@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -82,63 +84,117 @@ func listen(addr string, h http.Handler) *http.Server {
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	syscall.Umask(0077)
+	if err := runService(); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+}
+
+func runService() error {
 	cfg, e := fromEnv()
 	if e != nil {
 		slog.Error("invalid_configuration", "reason", e.Error())
-		os.Exit(1)
+		return errors.New("startup_failed")
+	}
+	path := os.Getenv("DAMS_DB")
+	dir, err := os.Stat(filepath.Dir(path))
+	if err != nil || !dir.IsDir() {
+		return errors.New("ledger_directory_unavailable")
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--check-config" {
-		return
+		return nil
 	}
-	l, e := openLedger(os.Getenv("DAMS_DB"), time.Now)
-	if e != nil || l.sanity() != nil {
-		slog.Error("ledger_unavailable")
-		os.Exit(1)
+	// The kernel releases the lock on exit. Never unlink it while contenders may exist.
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return errors.New("ledger_lock_failed")
 	}
-	defer l.db.Close()
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy = nil
-	s := newServer(cfg, l, upstream{&http.Client{Transport: tr, Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}})
+	defer lock.Close()
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return errors.New("ledger_lock_failed")
+	}
 	port := os.Getenv("APP_PORT")
 	if port == "" {
 		port = "8080"
 	}
-	servers := []*http.Server{listen("127.0.0.1:"+port, s.api())}
-	if cfg.Origin == "http://127.0.0.1:4173" {
-		servers = append(servers, listen("127.0.0.1:4173", http.FileServer(http.Dir("web/dist"))))
+	ports := []string{port}
+	local := cfg.Origin == "http://127.0.0.1:4173"
+	if local {
+		ports = append(ports, "4173")
 	}
 	if len(cfg.Models) > 0 {
-		servers = append(servers, listen("127.0.0.1:8081", s.keys()))
+		ports = append(ports, "8081")
 	}
+	// Only a process owning every socket may recover in-flight requests.
+	listeners := make([]net.Listener, 0, len(ports))
+	for _, p := range ports {
+		ln, err := net.Listen("tcp", "127.0.0.1:"+p)
+		if err != nil {
+			return errors.New("listen_failed")
+		}
+		defer ln.Close()
+		listeners = append(listeners, ln)
+	}
+	l, e := openLedger(path, time.Now)
+	if e != nil {
+		return errors.New("ledger_unavailable")
+	}
+	defer l.db.Close()
+	if l.sanity() != nil {
+		return errors.New("ledger_unavailable")
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	s := newServer(cfg, l, upstream{&http.Client{Transport: tr, Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}})
+	handlers := []http.Handler{s.api()}
+	if local {
+		handlers = append(handlers, http.FileServer(http.Dir("web/dist")))
+	}
+	if len(cfg.Models) > 0 {
+		handlers = append(handlers, s.keys())
+	}
+	return s.serve(listeners, handlers)
+}
+
+func (s *server) serve(listeners []net.Listener, handlers []http.Handler) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
-	for _, srv := range servers {
+	failed := make(chan error, len(listeners))
+	servers := make([]*http.Server, len(listeners))
+	for i, ln := range listeners {
+		srv := listen(ln.Addr().String(), handlers[i])
+		servers[i] = srv
 		go func() {
-			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				slog.Error("listen_failed")
+			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				failed <- errors.New("listen_failed")
 				cancel()
 			}
 		}()
 	}
-	slog.Info("start", "release", cfg.Release, "platform", cfg.PlatformKey != "", "models", len(cfg.Models))
+	slog.Info("start", "release", s.Release, "platform", s.PlatformKey != "", "models", len(s.Models))
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
 			s.sweep()
-			if l.clean() != nil {
+			if s.clean() != nil {
 				slog.Error("ledger_cleanup")
 			}
 		case <-ctx.Done():
 			stop, end := context.WithTimeout(context.Background(), 100*time.Second)
+			defer end()
 			for _, srv := range servers {
 				if srv.Shutdown(stop) != nil {
 					slog.Warn("drain_timeout")
 				}
 			}
-			end()
-			return
+			select {
+			case err := <-failed:
+				return err
+			default:
+				return nil
+			}
 		}
 	}
 }

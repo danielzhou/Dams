@@ -20,7 +20,7 @@ bash scripts/restart.sh --fixture
 
 ## 正式模型与运行边界
 
-本机只编辑根目录 `.env`，使用 `bash scripts/restart.sh`。平台费率和改版开关分别为 `DAMS_VERIFIED_RATES` 与 `DAMS_EDITS_ENABLED`。真实数独用 `node src/web/local-live.mjs --confirm-cost` 验收，会计费。详见 [配置与迁移](../docs/plans/ab-deployment.md#8-deepseek-平台配置)。
+本机只编辑根目录 `.env`，使用 `bash scripts/restart.sh`。平台费率和改版开关分别为 `DAMS_VERIFIED_RATES` 与 `DAMS_EDITS_ENABLED`。真实数独用 `bash scripts/check-e2e.sh --local --confirm-cost` 验收，会计费。详见 [配置与迁移](../docs/plans/ab-deployment.md#8-deepseek-平台配置)。
 
 创建和改版共享每个浏览器北京时间自然日 3 次的额度。每个账本每天最多 100 次模型尝试，1 美元限额包含在途预留。按 Flash 高峰费率、上下文上界和最大输出预占。未知费用保留上限，超预留会冻结生成。本地和服务器各有账本，供应商账户账单需单独核对。
 
@@ -46,5 +46,7 @@ bash scripts/verify.sh --check integration
 ## 部署与验证
 
 Demo 由 GitHub Actions 构建静态链接的 Linux amd64 二进制并通过 SSH 传输。主机的固定脚本核验、激活和重启服务，应用端口为 18087。配置和验收顺序见 [自动部署](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)。
+
+本机启动、停止及重启仅供开发。主机安装运维包后使用 `dams status`、`dams logs` 和 `dams restart`。
 
 推送前从仓库根目录执行 `bash scripts/check-delivery.sh`。脚本构建本机正式程序，用临时账本在随机回环端口启动两次，核对修订、开关、会话恢复和 SSH 命令格式。CI 构建后对 Linux 二进制复用同一检查。检查使用隔离的本地配置，平台计费关闭。

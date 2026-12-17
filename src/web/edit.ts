@@ -8,7 +8,8 @@ import {
   type Model,
   type Project,
   type Artifact,
-  type Quota,
+  settle,
+  type Settlement,
 } from "./core";
 import { binding, editBase, sourceBytes } from "./versions";
 import { mount } from "./preview";
@@ -62,7 +63,7 @@ export async function stage(
 export type EditEvents = {
   pairing: (code: string) => void;
   progress: (step: string) => void;
-  settlement: (state: "pending" | "confirmed" | "unknown") => void;
+  settlement: (state: Settlement) => void;
   refresh: () => void;
 };
 export async function executeEdit(
@@ -156,18 +157,8 @@ export async function executeEdit(
     }
     if (!provider) {
       events.settlement("pending");
-      const confirm = () =>
-        client.request<Quota>("generations/" + id + "/outcome", {
-          ...proof,
-          result: failure ? "failed" : "mounted",
-        });
-      // 只重送幂等回执。放弃已挂载的候选不能取消结算。
-      void confirm()
-        .catch(() => confirm())
-        .then(
-          () => events.settlement("confirmed"),
-          () => events.settlement("unknown"),
-        )
+      void settle(client, id, proof, !!failure)
+        .then(events.settlement)
         .finally(events.refresh);
     }
     if (failure) throw Error("PREVIEW_FAILED");

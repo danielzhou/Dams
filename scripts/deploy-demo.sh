@@ -26,12 +26,9 @@ binary="$PROJECT_ROOT/logs/dams-linux-amd64"
 printf '%s  %s\n' "$DAMS_BINARY_SHA256" "$binary" | sha256sum -c -
 [[ "$GITHUB_REF_NAME" == feat/project-versions || "$GITHUB_REF_NAME" == dev ]]
 [[ "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
-# Older receivers require the running server's bit in the wire format.
-# A new receiver ignores the slot, including on a cold start.
-legacy_edits="$(curl -q -fsS --max-time 8 "$DAMS_PUBLIC_API/healthz" |
-  python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("editsEnabled") is True))' 2>/dev/null)" || legacy_edits=0
+# The installed receiver still requires a reserved slot. The service ignores it.
 ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o ForwardAgent=no \
   -o ConnectTimeout=15 -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
   -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$tmp/known_hosts" \
   -i "$tmp/key" "dams@$host" \
-  "binary $GITHUB_REF_NAME $GITHUB_RUN_NUMBER $GITHUB_SHA $legacy_edits $DAMS_BINARY_SHA256" < "$binary"
+  "binary $GITHUB_REF_NAME $GITHUB_RUN_NUMBER $GITHUB_SHA 0 $DAMS_BINARY_SHA256" < "$binary"

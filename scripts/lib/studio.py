@@ -2,6 +2,8 @@
 import argparse
 import json
 import os
+from pathlib import Path
+import shutil
 import signal
 import stat
 import re
@@ -67,6 +69,11 @@ def start(fixture, restart):
     run_dir.mkdir(parents=True, exist_ok=True)
     directory = evidence_dir("start")
     print("启动记录", directory, flush=True)
+    if (Path.home() / ".local/share/dams/ops/scripts/deploy-lighthouse.sh").is_file():
+        raise RuntimeError("此脚本仅供本机开发。请用 dams restart 或 bash ~/.local/share/dams/ops/scripts/deploy-lighthouse.sh restart")
+    for tool in ("go", "npm", "node"):
+        if not shutil.which(tool):
+            raise RuntimeError(f"本地开发需要 {tool}。Lighthouse 请使用 dams restart 或 bash ~/.local/share/dams/ops/scripts/deploy-lighthouse.sh restart")
     cfg = {} if fixture else app_config()
     env = {k: v for k, v in os.environ.items() if k in
            ("PATH", "HOME", "TMPDIR", "LANG", "USER", "GOPATH", "GOMODCACHE", "GOPROXY")}
@@ -114,7 +121,7 @@ def start(fixture, restart):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="仅用于本机开发。Lighthouse 服务使用 dams start / restart / stop。")
     parser.add_argument("action", choices=["start","stop","restart"])
     parser.add_argument("--fixture", action="store_true")
     args = parser.parse_args()
