@@ -43,7 +43,8 @@ const request = vi.fn(async (url: string, options: RequestInit) => {
   let value: unknown = { credential: "local" };
   if (path === "sessions") value = { token: "short" };
   if (path === "quota" || path.endsWith("outcome")) value = q;
-  if (path === "providers") value = { models: [], fixture: true };
+  if (path === "providers")
+    value = { models: [], fixture: true, editsAvailable: true };
   if (path === "edits") {
     const data = JSON.parse(String(options.body));
     const result = {
@@ -128,6 +129,24 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 describe("工作区", () => {
+  it("平台未启用时数独描述不能发出，恢复服务后同一页面解锁", async () => {
+    q.platformAvailable = false;
+    try {
+      await render();
+      await type("给我写个简单的数独吧，最简单的demo我看下。");
+      const start = () =>
+        document.querySelector<HTMLButtonElement>(".composer .primary")!;
+      expect(start().disabled).toBe(true);
+      q.platformAvailable = true;
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await act(pause);
+      expect(start().disabled).toBe(false);
+    } finally {
+      q.platformAvailable = true;
+    }
+  });
   it("用修改后的示例创建，切换源码，重开且保留首版", async () => {
     await render();
     await click("俱乐部网站");

@@ -113,14 +113,14 @@ export async function checkBase(p: Project) {
   const record = await slot<Snapshot>("current");
   if (!record || record.revision !== p.revision) throw Error("STORE_CONFLICT");
 }
-export const editsEnabled = import.meta.env.VITE_EDITS_ENABLED !== "0";
 export async function save(
   project: Project,
   base?: string,
   ready?: () => boolean,
+  allowEdit?: () => boolean,
 ) {
-  if (project.history && (!editsEnabled || project.history.damaged))
-    throw Error("HISTORY_CORRUPT");
+  if (project.history?.damaged) throw Error("HISTORY_CORRUPT");
+  if (project.history && !allowEdit?.()) throw Error("EDITS_DISABLED");
   const { projectId, revision, savedAt, history } = project;
   const value = history
     ? { projectId, revision, savedAt, ...history }
@@ -136,21 +136,29 @@ export async function save(
     encode(JSON.stringify(value)),
   );
   // 在加密完成后、写事务内确认预览仍存在，覆盖保存途中失效的窗口。
-  const result = await transaction<"saved" | "unavailable">((store, done) => {
-    const get = store.get("current");
-    get.onsuccess = () => {
-      if (get.result?.revision !== base) {
-        store.transaction.abort();
-        return;
-      }
-      if (ready && !ready()) {
-        done("unavailable");
-        return;
-      }
-      store.put({ ...meta, data }, "current");
-      done("saved");
-    };
-  });
+  const result = await transaction<"saved" | "unavailable" | "disabled">(
+    (store, done) => {
+      const get = store.get("current");
+      get.onsuccess = () => {
+        if (get.result?.revision !== base) {
+          store.transaction.abort();
+          return;
+        }
+        // 后端可在加密期间关写，事务内再次核对最新状态。
+        if (history && !allowEdit?.()) {
+          done("disabled");
+          return;
+        }
+        if (ready && !ready()) {
+          done("unavailable");
+          return;
+        }
+        store.put({ ...meta, data }, "current");
+        done("saved");
+      };
+    },
+  );
+  if (result === "disabled") throw Error("EDITS_DISABLED");
   if (result === "unavailable") throw Error("PREVIEW_UNAVAILABLE");
 }
 export async function restore() {

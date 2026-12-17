@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=%h/.local/share/dams
-EnvironmentFile=%h/.local/share/dams/releases/current/service.env
+EnvironmentFile=%h/.config/dams/.env
 EnvironmentFile=%h/.local/share/dams/releases/current/version.env
 ExecStart=%h/.local/share/dams/releases/current/dams
 Restart=on-failure

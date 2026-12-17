@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
-import { it, expect, beforeEach, vi } from "vitest";
+import { it, expect, beforeEach } from "vitest";
 import {
   digest,
-  save,
+  save as persist,
   restore,
   checkBase,
   type Artifact,
@@ -18,6 +18,8 @@ import {
 } from "./versions";
 import { validateEdit } from "./edit";
 
+const save = (p: Project, revision?: string, ready?: () => boolean) =>
+  persist(p, revision, ready, () => true);
 let base: Project;
 async function art(name: string) {
   const a: Artifact = {
@@ -142,18 +144,12 @@ it("写事务前预览失效，不更新两份版本", async () => {
 it("关闭改版后仍可读取已有双版本存档", async () => {
   const next = transition(base, await candidate(base, "已采用的候选"));
   await save(next, base.revision);
-  vi.stubEnv("VITE_EDITS_ENABLED", "0");
-  vi.resetModules();
-  try {
-    const readOnly = await import("./core");
-    expect(readOnly.editsEnabled).toBe(false);
-    expect(await readOnly.restore()).toEqual(next);
-    await expect(
-      readOnly.save(transition(next), next.revision),
-    ).rejects.toThrow();
-    expect(await readOnly.restore()).toEqual(next);
-  } finally {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  }
+  await expect(persist(transition(next), next.revision)).rejects.toThrow(
+    "EDITS_DISABLED",
+  );
+  let checks = 0;
+  await expect(
+    persist(transition(next), next.revision, undefined, () => ++checks === 1),
+  ).rejects.toThrow("EDITS_DISABLED");
+  expect(await restore()).toEqual(next);
 });

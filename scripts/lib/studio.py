@@ -3,11 +3,13 @@ import argparse
 import json
 import os
 import signal
+import stat
+import re
 import subprocess
 import sys
 import time
 import urllib.request
-from common import ROOT, local_values, evidence_dir
+from common import ROOT, evidence_dir
 
 run_dir = ROOT / "logs" / "run"
 state = run_dir / "studio.json"
@@ -38,13 +40,34 @@ def stop():
     print("本地服务已停止")
 
 
-def start(fixture):
-    if state.exists() and owns(json.loads(state.read_text())):
+def app_config():
+    # Never source a shell file or pass its contents to npm or the compiler.
+    path = ROOT / ".env"
+    if not path.exists():
+        raise RuntimeError("缺少 .env，请从 .env.example 创建私有配置，或显式使用 --fixture")
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) not in (0o400, 0o600):
+        raise RuntimeError(".env 须为本人所有的普通文件，执行 chmod 600 .env 并检查属主")
+    keys = {"DAMS_SECRET", "DEEPSEEK_API_KEY", "DAMS_VERIFIED_RATES", "DAMS_EDITS_ENABLED",
+            "KEY_ORIGIN", "BYOK_APPROVED", "QWEN_WORKSPACE"}
+    cfg = {}
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        if not sep or key not in keys or key in cfg or not re.fullmatch(r"[A-Za-z0-9_./:@,+%=-]*", value):
+            raise RuntimeError(f".env 第 {number} 行字段未知、重复或格式错误，请核对 .env.example")
+        cfg[key] = value
+    return cfg
+
+
+def start(fixture, restart):
+    if not restart and state.exists() and owns(json.loads(state.read_text())):
         raise RuntimeError("已有服务运行，请使用 restart.sh")
     run_dir.mkdir(parents=True, exist_ok=True)
     directory = evidence_dir("start")
     print("启动记录", directory, flush=True)
-    cfg = local_values()
+    cfg = {} if fixture else app_config()
     env = {k: v for k, v in os.environ.items() if k in
            ("PATH", "HOME", "TMPDIR", "LANG", "USER", "GOPATH", "GOMODCACHE", "GOPROXY")}
     env.update(GOCACHE=str(ROOT / "logs/go-cache"), GOTOOLCHAIN="local",
@@ -60,12 +83,12 @@ def start(fixture):
         env["DAMS_FIXTURE"] = "local-only"
         args += ["-test.run=^TestLocalStudio$", "-test.v", "-test.timeout=0"]
     else:
-        for key in ("DAMS_SECRET", "DEEPSEEK_API_KEY", "DAMS_VERIFIED_RATES", "DAMS_EDITS_ENABLED"):
-            env[key] = cfg.get(key, "")
+        env.update(cfg)
         env.update(STUDIO_ORIGIN="http://127.0.0.1:4173", APP_PORT="8080",
                    DAMS_DB=str(run_dir / "local.sqlite"),RELEASE="local")
-        if len(env["DAMS_SECRET"]) < 32:
-            raise RuntimeError("先在本地环境配置 DAMS_SECRET，或显式使用 --fixture")
+        subprocess.run([*args, "--check-config"], cwd=src, env=env, check=True)
+    if restart:
+        stop()
     with (directory / "startup.log").open("wb") as output:
         proc = subprocess.Popen(args, cwd=src, env=env, start_new_session=True,
                                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
@@ -92,10 +115,10 @@ def start(fixture):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["start","stop"])
+    parser.add_argument("action", choices=["start","stop","restart"])
     parser.add_argument("--fixture", action="store_true")
     args = parser.parse_args()
     try:
-        start(args.fixture) if args.action == "start" else stop()
+        stop() if args.action == "stop" else start(args.fixture, args.action == "restart")
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))

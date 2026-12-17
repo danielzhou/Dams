@@ -24,7 +24,6 @@ jobs:
       - name: Build static workspace only
         working-directory: src/web
         env:
-          VITE_EDITS_ENABLED: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
           VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
           EXPECTED_RELEASE: ${{ inputs.release }}
         run: |
@@ -34,7 +33,6 @@ jobs:
           npm ci --ignore-scripts
           npm run build
           printf '%s' "$GITHUB_SHA" > dist/release.txt
-          printf '%s' "$VITE_EDITS_ENABLED" > dist/edits.txt
       - uses: actions/upload-pages-artifact@v4
         with:
           path: src/web/dist

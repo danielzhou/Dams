@@ -60,10 +60,18 @@ func (f *fixture) generate(ctx context.Context, c modelCall) (answer, int, error
 		if strings.Contains(text, "蓝色") {
 			a.CSS += "body{background:#d8ebff}"
 		}
-		if strings.Contains(text, "标题") {
+		if strings.Contains(text, "晚间数独") {
+			a.HTML = strings.Replace(a.HTML, base.Title, "晚间数独", 1)
+			a.Title = "晚间数独"
+		} else if strings.Contains(text, "标题") {
 			a.HTML = strings.Replace(a.HTML, base.Title, "球友俱乐部", 1)
 			a.Title = "球友俱乐部"
 		}
+	case strings.Contains(text, "数独"):
+		a.Title, a.Summary = "简单数独", "点击空白格，填入 1 到 4。"
+		a.HTML = "<main><h1>简单数独</h1><div></div></main>"
+		a.CSS = "div{display:grid;grid-template-columns:repeat(4,48px)}input{height:44px;text-align:center}"
+		a.JS = "for(const d of '1034041221404321'){const n=document.createElement('input');n.maxLength=1;if(d!=='0'){n.value=d;n.readOnly=true}document.querySelector('div').append(n)}"
 	case strings.Contains(text, "看板"):
 		a.Title = "任务看板"
 		a.Summary = "可以新增任务、移动状态和隐藏已完成事项。"

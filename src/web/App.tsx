@@ -94,7 +94,13 @@ export function App() {
   const [proposal, setProposal] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [repaired, setRepaired] = useState(false);
-  const [canStart, setCanStart] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const channelReady = provider
+    ? catalog?.models?.some(
+        (m) => m.provider === provider.provider && m.model === provider.model,
+      ) === true
+    : quota?.platformAvailable === true;
+  const canStart = storageReady && channelReady;
   const [settling, setSettling] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -108,17 +114,23 @@ export function App() {
   const refresh = async () => {
     const rev = ++refreshId.current;
     try {
+      const timeout = AbortSignal.timeout(8000);
       const [q, c] = await Promise.all([
-        client.request<Quota>("quota"),
-        client.request<Catalog>("providers"),
+        client.request<Quota>("quota", undefined, undefined, timeout),
+        client.request<Catalog>("providers", undefined, undefined, timeout),
       ]);
       if (rev === refreshId.current) {
         setQuota(q);
         setCatalog(c);
+        return c.editsAvailable === true;
       }
     } catch {
-      if (rev === refreshId.current) setQuota(undefined);
+      if (rev === refreshId.current) {
+        setQuota(undefined);
+        setCatalog(undefined);
+      }
     }
+    return false;
   };
   useEffect(() => {
     restore()
@@ -131,11 +143,13 @@ export function App() {
       .catch(() =>
         setWarning("本地存储不可用或记录损坏。可临时试用，无法保证保存。"),
       )
-      .finally(() => setCanStart(true));
+      .finally(() => setStorageReady(true));
     refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
     return () => {
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
       controller.current?.abort();
     };
   }, []);
@@ -493,6 +507,7 @@ export function App() {
                 frame={frame}
                 refresh={refresh}
                 catalog={catalog}
+                channelReady={channelReady}
                 provider={provider}
                 setProvider={setProvider}
                 busy={setEditingBusy}

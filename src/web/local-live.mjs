@@ -1,15 +1,18 @@
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
-import { checkEditAcceptance } from "./acceptance-journey.mjs";
+import { checkSudoku } from "./sudoku.mjs";
 
-if (process.env.DAMS_LOCAL_TEST_APPROVED !== "1") {
-  console.error("请通过 bash scripts/deepseek.sh local test --confirm-cost 授权本机调用。");
+if (process.argv[2] !== "--confirm-cost") {
+  console.error(
+    "请通过 node src/web/local-live.mjs --confirm-cost 授权本机调用。",
+  );
   process.exit(3);
 }
 const entry = "http://127.0.0.1:4173";
 const api = "http://127.0.0.1:8080";
 const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-let browser;
+const count = { generations: 0, edits: 0, repair: 0 };
+let browser, page;
 let stage = "本机服务检查";
 try {
   const response = await fetch(api + "/healthz", {
@@ -31,10 +34,9 @@ try {
     executablePath:
       process.env.CHROME_BIN || (existsSync(mac) ? mac : undefined),
   });
-  const page = await browser.newPage({ serviceWorkers: "block" });
+  page = await browser.newPage({ serviceWorkers: "block" });
   page.setDefaultTimeout(15000);
   // 限定两次主动请求，真实模型只能通过本机 Go 服务访问。
-  const count = { generations: 0, edits: 0, repair: 0 };
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -58,37 +60,20 @@ try {
   if (!balance.platformAvailable || balance.available < 2)
     throw Error("平台未启用或可用额度不足两次。");
 
-  stage = "生成俱乐部首版";
-  const failure = page
-    .getByRole("alert")
-    .first()
-    .waitFor({ timeout: 500000 })
-    .then(() => {
-      throw Error("工作区报告创建或改版失败。");
-    });
-  const run = async () => {
-    await page.getByRole("button", { name: "俱乐部网站", exact: true }).click();
-    await page.getByRole("button", { name: "开始创建", exact: true }).click();
-    await page
-      .getByText("已保存在此浏览器", { exact: false })
-      .waitFor({ timeout: 225000 });
-    console.log("PASS: 首版已启动并保存");
-    stage = "添加周三晚场、采用 V2 并刷新重开";
-    await checkEditAcceptance(page, { firstEditOnly: true });
-    if (count.generations !== 1 || count.edits !== 1)
-      throw Error("模型请求次数异常。");
-    console.log(
-      "PASS: V2 刷新重开仍有周三晚场，创建 1 次，改版 1 次，启动修复 " +
-        count.repair +
-        " 次",
-    );
-  };
-  await Promise.race([failure, run()]);
+  stage = "数独创建、填数、改标题、采用、刷新与恢复";
+  await checkSudoku(page, false);
+  if (count.generations !== 1 || count.edits !== 1)
+    throw Error("模型请求次数异常");
 } catch (err) {
+  if (page)
+    await page
+      .screenshot({ path: "logs/sudoku-failure-" + Date.now() + ".png" })
+      .catch(() => {});
   const reason =
     err.name === "TimeoutError" ? "等待页面或模型结果超时" : err.message;
   console.error("FAIL: " + stage + " · " + reason.split("\n")[0]);
   process.exitCode = 1;
 } finally {
+  console.log("Model request counts", count);
   await browser?.close();
 }

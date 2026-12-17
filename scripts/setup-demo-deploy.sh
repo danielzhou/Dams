@@ -2,6 +2,29 @@
 # Run by the key owner on the Mac. Never print a private key or create a file containing a second copy.
 set -euo pipefail
 umask 077
+# One-time offline migration. Package only tracked public deployment files,
+# never the working tree, private configuration or credentials.
+if [[ "${1:-}" == --copy-upgrade ]]; then
+  cd "$(dirname "$0")/.."
+  sha="$(git rev-parse HEAD)"
+  {
+    cat <<'START'
+(
+set -euo pipefail
+umask 077
+[[ "$(id -un)" == dams ]]
+cd "$(mktemp -d)"
+base64 -d <<'DAMS_PUBLIC_OPS' | tar xzf -
+START
+    git archive --format=tar.gz "$sha" deploy/{dams.service,receive-demo.sh} \
+      scripts/{deploy-dams,deploy-lighthouse,backup,check-smoke}.sh scripts/lib/lighthouse-config.sh |
+      base64 | fold -w 76
+    printf '\nDAMS_PUBLIC_OPS\nbash scripts/deploy-lighthouse.sh migrate %s\n)\n' "$sha"
+  } | pbcopy
+  echo "已复制 $sha 的公开运维文件安装命令。在 Lighthouse 的 dams 终端粘贴执行。"
+  exit 0
+fi
+[[ $# == 0 ]] || exit 2
 dir="$HOME/.config/dams-demo"
 mkdir -p "$dir"
 chmod 700 "$dir"

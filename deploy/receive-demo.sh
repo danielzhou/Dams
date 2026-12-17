@@ -12,7 +12,7 @@ pattern='^binary (feat/project-versions|dev) ([1-9][0-9]{0,14}) ([0-9a-f]{40}) (
 source_branch="${BASH_REMATCH[1]}"
 sequence="${BASH_REMATCH[2]}"
 release="${BASH_REMATCH[3]}"
-edits="${BASH_REMATCH[4]}"
+# Field 4 is reserved for legacy senders. Only the service reads the flag.
 digest="${BASH_REMATCH[5]}"
 read -r branch < "$HOME/.config/dams/branch"
 [[ "$branch" == "$source_branch" ]] || exit 65
@@ -32,8 +32,6 @@ head -c 52428801 > "$binary"
 [[ -s "$binary" && "$(stat -c %s "$binary")" -le 52428800 ]] || exit 65
 printf '%s  %s\n' "$digest" "$binary" | sha256sum -c --status ||
   { echo "Backend checksum mismatch"; exit 1; }
-grep -Fxq "DAMS_EDITS_ENABLED=$edits" "$HOME/.config/dams/.env" ||
-  { echo "Set the same edits flag on Lighthouse and GitHub."; exit 1; }
 export DAMS_BINARY="$binary" DAMS_BINARY_SHA256="$digest" DAMS_RUN_NUMBER="$sequence"
 # Keep private host diagnostics off the public workflow log.
 mkdir -p logs

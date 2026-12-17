@@ -446,6 +446,12 @@ func (s *server) fix(sub string, r *http.Request) (any, error) {
 		}
 		return nil, reason
 	}
+	if s.DisableEdits && t.BaseRevision != "" {
+		return release(fault("EDITS_DISABLED"))
+	}
+	if s.PlatformKey == "" {
+		return release(offline)
+	}
 	item, ok := s.cached(sub, id)
 	if !ok || item.answer.Artifact == nil {
 		return release(fault("RESULT_UNAVAILABLE"))

@@ -319,6 +319,9 @@ func TestValidation(t *testing.T) {
 	}
 	_, e := qwen("https://example.com")
 	check(t, e != nil)
+	t.Setenv("DAMS_EDITS_ENABLED", "1")
+	t.Setenv("DAMS_VERIFIED_RATES", "0")
+	t.Setenv("DAMS_DB", "test.sqlite")
 	t.Setenv("STUDIO_ORIGIN", "https://studio.example")
 	t.Setenv("DAMS_SECRET", random(32))
 	t.Setenv("KEY_ORIGIN", "https://keys.example")

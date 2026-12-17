@@ -19,3 +19,29 @@ dams_load_env() {
     printf -v "$key" '%s' "$value"
   done < "$file"
 }
+
+dams_check_override() {
+  local override="$HOME/.config/systemd/user/dams.service.d/90-deepseek.conf"
+  if [[ -e "$override" || -L "$override" ]]; then
+    echo '旧版 90-deepseek.conf 会覆盖 .env，请先按手册迁移。' >&2
+    return 1
+  fi
+}
+
+dams_current_db() {
+  if [[ -f "$1/ledger.path" ]]; then
+    cat "$1/ledger.path"
+  else
+    sed -n 's/^DAMS_DB=//p' "$1/service.env"
+  fi
+}
+
+# A subshell keeps service credentials out of later deployment steps.
+dams_check_runtime() (
+  local names=(STUDIO_ORIGIN APP_PORT DAMS_DB DAMS_SECRET DEEPSEEK_API_KEY
+    DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE)
+  unset "${names[@]}"
+  dams_load_env "$2" "${names[@]}" || exit 1
+  export "${names[@]}"
+  "$1" --check-config
+)

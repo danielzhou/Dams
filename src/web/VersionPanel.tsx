@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { Authorization, Composer, type Catalog } from "./Composer";
 import {
-  editsEnabled,
   save,
   errorText,
   type Client,
@@ -42,8 +41,9 @@ type Props = {
   project: Project;
   client: Client;
   frame: RefObject<HTMLDivElement | null>;
-  refresh: () => void;
+  refresh: () => Promise<boolean>;
   catalog?: Catalog;
+  channelReady: boolean;
   provider?: Model;
   setProvider: (m?: Model) => void;
   busy: (lock: boolean) => void;
@@ -146,6 +146,7 @@ export function VersionPanel({
   frame,
   refresh,
   catalog,
+  channelReady,
   provider,
   setProvider,
   busy,
@@ -179,8 +180,14 @@ export function VersionPanel({
   const version = showCurrent
     ? h.current
     : (candidate?.version ?? (history ? h.previous : h.current)!);
-  const canEdit = editsEnabled && !h.damaged;
-  const canSend = canEdit && catalog?.editsAvailable !== false;
+  const canEdit = catalog?.editsAvailable === true && !h.damaged;
+  const writable = useRef(false);
+  useLayoutEffect(() => {
+    writable.current = canEdit;
+    return () => {
+      writable.current = false;
+    };
+  }, [canEdit]);
   const viewing = !!candidate || history;
   useEffect(() => {
     busy(!!candidate || saving || !!progress || !!choice);
@@ -279,7 +286,14 @@ export function VersionPanel({
     }
   }
   function ask(value = text) {
-    if (!canSend || operation.current || viewing || choice || !value.trim())
+    if (
+      !canEdit ||
+      !channelReady ||
+      operation.current ||
+      viewing ||
+      choice ||
+      !value.trim()
+    )
       return;
     const req: EditRequest = {
       project,
@@ -313,6 +327,10 @@ export function VersionPanel({
     markEdit(project);
     display(project.artifact);
     try {
+      // 确认弹窗打开后开关可能已变，发送源码前再次读取。
+      if (!canEdit || !channelReady || !(await refresh()) || !writable.current)
+        throw Error("EDITS_DISABLED");
+      ctrl.signal.throwIfAborted();
       const result = await executeEdit(client, req, frame.current, ctrl, {
         progress: (m) => {
           if (current()) setProgress(m);
@@ -371,6 +389,7 @@ export function VersionPanel({
     setSaving(true);
     setError("");
     try {
+      if (!(await refresh())) throw Error("EDITS_DISABLED");
       const next = transition(project, candidate);
       const layer = overlay.current;
       const preview = layer.querySelector("iframe");
@@ -379,7 +398,7 @@ export function VersionPanel({
         layer.parentElement === frame.current &&
         layer.contains(preview);
       if (!ready()) throw Error("PREVIEW_UNAVAILABLE");
-      await save(next, project.revision, ready);
+      await save(next, project.revision, ready, () => writable.current);
       // 保留活跃 iframe 在原位置，防止重载后丢失试用状态。
       // 存储交易完成后即使视图卸载，也不回滚已经提交的当前版。
       for (const child of Array.from(frame.current?.children ?? []))
@@ -402,7 +421,9 @@ export function VersionPanel({
       );
     } catch (e) {
       setError(
-        ["STORE_CONFLICT", "PREVIEW_UNAVAILABLE"].includes((e as Error).message)
+        ["STORE_CONFLICT", "PREVIEW_UNAVAILABLE", "EDITS_DISABLED"].includes(
+          (e as Error).message,
+        )
           ? errorText(e)
           : "保存失败，原版未变。请重试保存，不会再次调用模型。",
       );
@@ -512,6 +533,11 @@ export function VersionPanel({
                     ? "临时候选 · 暂无法确认是否扣次"
                     : "临时候选 · 额度待确认"}
           </p>
+          {!canEdit && !h.damaged && (
+            <button className="back" onClick={() => void refresh()}>
+              当前只读，刷新状态
+            </button>
+          )}
           <div>
             <button
               className="back"
@@ -535,13 +561,20 @@ export function VersionPanel({
         </div>
       ) : (
         <>
-          {catalog?.editsAvailable === false && !h.damaged && (
-            <p className="notice">当前服务尚未开放改版。</p>
+          {!canEdit && !h.damaged && (
+            <p className="notice">
+              {catalog?.editsAvailable === false
+                ? "当前服务尚未开放改版。"
+                : "暂无法确认改版状态，当前仅可查看。"}
+              <button className="back" onClick={() => void refresh()}>
+                刷新状态
+              </button>
+            </p>
           )}
           {h.damaged && (
             <p className="notice">上一版损坏，当前作品仅可查看。</p>
           )}
-          {canSend && (
+          {canEdit && (
             <>
               {proposal && (
                 <button
@@ -551,7 +584,13 @@ export function VersionPanel({
                   接受此范围
                 </button>
               )}
+              {!channelReady && (
+                <p className="notice">
+                  当前模型暂不可用，请刷新状态或选择已开放的渠道。
+                </p>
+              )}
               <Composer
+                canStart={channelReady}
                 edit
                 text={text}
                 setText={setText}

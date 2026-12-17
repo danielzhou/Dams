@@ -41,7 +41,7 @@ command = Template(re.search(r'"(binary [^"]+)"', sender).group(1))
 pattern = re.search(r"^pattern='([^']+)'", receiver, re.M).group(1)
 for branch in ("dev", "feat/project-versions"):
     message = command.substitute(GITHUB_REF_NAME=branch, GITHUB_RUN_NUMBER="123",
-                                 GITHUB_SHA=release, DAMS_EXPECT_EDITS="1", DAMS_BINARY_SHA256=digest)
+                                 GITHUB_SHA=release, legacy_edits="1", DAMS_BINARY_SHA256=digest)
     match = re.fullmatch(pattern, message)
     if not match or match.groups() != (branch, "123", release, "1", digest):
         sys.exit("SSH command and receiver mismatch")
@@ -72,12 +72,18 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
-        (current / "service.env").write_text(
+        (root / ".env").write_text(
             f"STUDIO_ORIGIN={origin}\nAPP_PORT={port}\nDAMS_DB={root}/test.sqlite\n"
             f"DAMS_SECRET={secret}\nDAMS_EDITS_ENABLED={enabled}\nDAMS_VERIFIED_RATES=0\n")
         env = {"PATH": os.environ["PATH"]}
-        for filename in ("service.env", "version.env"):
-            env.update(line.split("=", 1) for line in (current / filename).read_text().splitlines())
+        for filename in (root / ".env", current / "version.env"):
+            env.update(line.split("=", 1) for line in filename.read_text().splitlines())
+        invalid = dict(env, DAMS_VERIFIED_RATES="1", DEEPSEEK_API_KEY="")
+        rejected = subprocess.run([current / "dams","--check-config"], env=invalid, cwd=root,
+                                  timeout=5, capture_output=True, text=True)
+        diagnostic = rejected.stdout + rejected.stderr
+        if rejected.returncode != 1 or "DEEPSEEK_API_KEY" not in diagnostic or secret in diagnostic:
+            sys.exit("Missing key must fail before opening the ledger, with a safe field name")
         process = subprocess.Popen([current / "dams"], env=env, cwd=root, stdout=subprocess.DEVNULL)
         try:
             for attempt in range(80):
@@ -97,6 +103,10 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
             session = request("/v1/sessions", credential)
             if session["quota"]["available"] != 3 or session["quota"]["platformAvailable"]:
                 sys.exit("Unexpected quota or paid model availability")
+            headers = {"Origin": origin, "Authorization": "Bearer " + session["token"]}
+            with opener.open(urllib.request.Request(url+"/v1/providers", headers=headers),timeout=2) as reply:
+                if json.load(reply)["editsAvailable"] is not (enabled == "1"):
+                    sys.exit("Unexpected runtime edit capability")
             print(f"PASS: release={release} fixture=false edits={enabled} session and SQLite OK")
         finally:
             if process.poll() is None:

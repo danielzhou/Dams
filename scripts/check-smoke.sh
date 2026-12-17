@@ -16,6 +16,7 @@ python3 - "$out/health.json" "$RELEASE" "${DAMS_EXPECT_EDITS:-}" <<'PY'
 import json,sys
 h=json.load(open(sys.argv[1]))
 if h.get("fixture") is not False or h.get("release")!=sys.argv[2]:sys.exit(1)
+if type(h.get("editsEnabled")) is not bool:sys.exit(1)
 if sys.argv[3] and h.get("editsEnabled") is not (sys.argv[3]=="1"):sys.exit(1)
 PY
 for route in generations edits; do
@@ -38,8 +39,4 @@ if [[ -n "${DAMS_PAGES_URL:-}" ]]; then
   [[ "$DAMS_PAGES_URL" == "$STUDIO_ORIGIN/"* ]]
   curl -q --fail --silent --show-error --max-time 15 --proto '=https' "${DAMS_PAGES_URL%/}/release.txt" -o "$out/frontend"
   [[ "$(cat "$out/frontend")" == "$RELEASE" ]]
-  if [[ -n "${DAMS_EXPECT_EDITS:-}" ]]; then
-    curl -q --fail --silent --show-error --max-time 15 --proto '=https' "${DAMS_PAGES_URL%/}/edits.txt" -o "$out/frontend-edits"
-    [[ "$(cat "$out/frontend-edits")" == "$DAMS_EXPECT_EDITS" ]]
-  fi
 fi

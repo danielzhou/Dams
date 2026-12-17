@@ -45,6 +45,11 @@ try {
     const { checkVersions, checkEditFailures, checkReplacement } =
       await import("./version-browser.mjs");
     const checks = {
+      "--sudoku": async () => {
+        const { checkSudoku } = await import("./sudoku.mjs");
+        await page.goto("http://127.0.0.1:14173/");
+        await checkSudoku(page, true);
+      },
       "--versions": () => checkVersions(browser, page, out),
       "--edit-failures": () => checkEditFailures(page),
       "--replacement": () => checkReplacement(page),

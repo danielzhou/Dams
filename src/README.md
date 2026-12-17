@@ -20,7 +20,7 @@ bash scripts/restart.sh --fixture
 
 ## 正式模型与运行边界
 
-在本机终端运行 `bash scripts/deepseek.sh local setup` 并按提示隐藏输入，确认费率后自动启动真实模式。脚本生成 Git 忽略的 `.env.deepseek`，独立文件中的四项配置在此入口下优先于旧的 `.env.local` 和 `.env`。下次使用 `bash scripts/deepseek.sh local start`。普通 `bash scripts/start.sh` 沿用原配置来源。具体命令、验收和服务器端配置见 [平台模型配置](../docs/plans/ab-deployment.md#8-deepseek-平台配置)。
+本机只编辑根目录 `.env`，使用 `bash scripts/restart.sh`。平台费率和改版开关分别为 `DAMS_VERIFIED_RATES` 与 `DAMS_EDITS_ENABLED`。真实数独用 `node src/web/local-live.mjs --confirm-cost` 验收，会计费。详见 [配置与迁移](../docs/plans/ab-deployment.md#8-deepseek-平台配置)。
 
 创建和改版共享每个浏览器北京时间自然日 3 次的额度。每个账本每天最多 100 次模型尝试，1 美元限额包含在途预留。按 Flash 高峰费率、上下文上界和最大输出预占。未知费用保留上限，超预留会冻结生成。本地和服务器各有账本，供应商账户账单需单独核对。
 
@@ -43,15 +43,7 @@ bash scripts/verify.sh --check integration
 - model.go 构造独立模型请求，校验上游响应、页面片段和摘要。keys.go 管理独立来源的单次授权和内存意图，未获准渠道默认关闭。
 - fixture_test.go、server_test.go、negative_test.go 不进入正式构建。
 
-## 后续人工部署前提
-
-部署规则见 [方案 §11](../docs/features/generate-preview/solution.md) 和 [闸门](../docs/features/generate-preview/gate-review.md)。当前脚本是待现场审查的操作入口，开发阶段不执行。Lighthouse 需 Linux、Go 与 CGO、独立持久目录、受控 HTTPS 反代、正确覆盖 X-Real-IP 的本机代理和低权限服务身份。真实进程通过部署环境注入变量，DAMS_DB 应为绝对路径。代理不得记录凭据或正文。仅公开 443，API 与密钥页后端分别监听环回 8080 和 8081。
-
-scripts/deploy-dams.sh 仅供负责人在目标主机用经批准的完整 commit 执行。约定用户级 dams.service 读取 DAMS_INSTALL/current/version.env 并运行该目录内的 dams。升级前 scripts/backup.sh 要求 Python 支持 sqlite3.serialize、age 加密工具、DAMS_BACKUP_DIR 和 AGE_RECIPIENT。备份目录需在代码目录之外。需另行演练备份保留、恢复、账本对账和前端回退。Pages 工作流仅支持人工触发，仓库变量 DAMS_PUBLIC_API 为 HTTPS 接口地址，需配置受保护的 github-pages 环境。check-smoke.sh 只读，check-e2e.sh 必须显式批准真实模型费用后才能运行，均不能代替人工验收。
-
-B 的本地模拟模式支持从当前作品发起修改、试用候选和恢复上一版。示例为打开「周末球局」，输入「增加周三晚场」，确认源码发送范围后试用并采用。正式改版接口默认关闭，只有受控环境确认后才设置 `DAMS_EDITS_ENABLED=1`。Pages 使用同名仓库变量控制 B 的按钮和版本写入。能够读取双版本记录的客户端需作为回滚基线。
-
-操作人从 Lighthouse 的 Git 检出运行 `scripts/deploy-lighthouse.sh`，用完整 SHA 做预检并在主机原地构建。首次初始化、代理与分阶段验收命令见 [A+B 部署与 Pages 验收](../docs/plans/ab-deployment.md)。
+## 部署与验证
 
 Demo 由 GitHub Actions 构建静态链接的 Linux amd64 二进制并通过 SSH 传输。主机的固定脚本核验、激活和重启服务，应用端口为 18087。配置和验收顺序见 [自动部署](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)。
 

@@ -137,7 +137,17 @@ export async function checkVersions(browser, page, out) {
   console.log(
     "PASS: consent, candidate comparison, failed IndexedDB write and save-only retry, reload, restore and isolated BYOK.",
   );
-  await page.goto(entry + "rollback/");
+  const endpoint = "**/v1/providers";
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), editsAvailable: false },
+    });
+  });
+  await page.goto(entry);
+  await wait("今日剩余");
   await page.locator(".recent").click();
   await wait("当前 V2");
   assert.equal(await btn("修改").count(), 0);
@@ -145,6 +155,7 @@ export async function checkVersions(browser, page, out) {
   await wait("上一版 V3");
   assert.equal(await btn("恢复此版").isDisabled(), true);
   await click("关闭历史");
+  await page.unroute(endpoint);
   await page.goto(entry);
   await page.locator(".recent").click();
   await wait("当前 V2");

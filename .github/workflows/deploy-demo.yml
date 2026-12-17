@@ -66,11 +66,9 @@ jobs:
         working-directory: src/web
         env:
           VITE_API_ORIGIN: ${{ vars.DAMS_PUBLIC_API }}
-          VITE_EDITS_ENABLED: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
         run: |
           npm run build
           printf '%s' "$GITHUB_SHA" > dist/release.txt
-          printf '%s' "$VITE_EDITS_ENABLED" > dist/edits.txt
       - uses: actions/upload-pages-artifact@v4
         if: steps.config.outputs.ready == 'true'
         with:
@@ -99,7 +97,6 @@ jobs:
           DAMS_SSH_HOST_KEY: ${{ vars.DAMS_SSH_HOST_KEY }}
           DAMS_SSH_KEY: ${{ secrets.DAMS_SSH_KEY }}
           DAMS_BINARY_SHA256: ${{ needs.verify.outputs.digest }}
-          DAMS_EXPECT_EDITS: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
         run: |
           if [[ -z "$DAMS_SSH_KEY" ]]; then
             echo "::notice::CI only. Waiting for DAMS_SSH_KEY."
@@ -131,7 +128,6 @@ jobs:
           RELEASE: ${{ github.sha }}
           DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
           DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
-          DAMS_EXPECT_EDITS: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
         run: |
           STUDIO_ORIGIN="$(python3 -c 'import os,urllib.parse; print("https://"+urllib.parse.urlsplit(os.environ["DAMS_PAGES_URL"]).netloc)')"
           export STUDIO_ORIGIN

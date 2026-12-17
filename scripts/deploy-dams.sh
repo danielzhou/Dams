@@ -47,7 +47,6 @@ finish(){
     recovery=failed
     if [[ -n "$old" ]]; then
       prev_release="$(sed -n 's/^RELEASE=//p' "$old/version.env")"
-      APP_PORT="$(sed -n 's/^APP_PORT=//p' "$old/service.env")"
       ln -s "$old" "$link.restore.$$" && mv -Tf "$link.restore.$$" "$link" &&
         systemctl --user restart dams.service && wait_ready "$prev_release" && recovery=previous
     else
@@ -61,7 +60,7 @@ finish(){
 }
 trap finish EXIT
 [[ -z "$old" ]] || bash "$PROJECT_ROOT/scripts/backup.sh"
-# A new directory also makes a same-commit configuration update reversible.
+# Version rollback must not bring back a revoked platform key.
 target="$(mktemp -d "$DAMS_INSTALL/$RELEASE-XXXXXX")"
 if [[ -n "${DAMS_BINARY:-}" ]]; then
   install -m 700 "$DAMS_BINARY" "$target/dams"
@@ -70,7 +69,10 @@ if [[ -n "${DAMS_BINARY:-}" ]]; then
 else
   (cd "$PROJECT_ROOT/src" && go build -trimpath -o "$target/dams" .)
 fi
-install -m 600 "$DAMS_SERVICE_ENV" "$target/service.env"
+# Keep only the ledger path for migration checks. Credentials stay outside releases.
+printf '%s\n' "$DAMS_DB" > "$target/ledger.path"
+source "$PROJECT_ROOT/scripts/lib/lighthouse-config.sh"
+dams_check_runtime "$target/dams" "$DAMS_SERVICE_ENV"
 printf 'RELEASE=%s\n' "$RELEASE" > "$target/version.env"
 sha256sum "$target/dams" > "$run/artifact.sha256"
 ln -s "$target" "$link.next.$$"
