@@ -133,3 +133,21 @@ P2 §11 要求人工测试部署。本轮没有获准的部署目标、对应提
 bash scripts/test.sh 退出 0，7.78 秒，Go 68 个叶子用例、Web 27 项、Python 4 项均通过，失败与错误 0。Go 与 Web 语句覆盖率 77.1% 和 74.42%。见 logs/verify-20261217T194934-c747b189/run.json。完整回归 logs/verify-20261217T195002-ef719b32/run.json 退出 0。
 
 本机 bash scripts/check-e2e.sh --local --confirm-cost 初轮只创建，因先选数字布局未能填数。调整验收脚本后原命令复验通过，81 格、30 个已知数，首行第三格填 4。采用晚间数独 V2，重开和恢复 V1 的完整题面一致。两轮合计 3 次调用，无模型修复。服务日志 logs/start-20261217T194942-56355d6c/startup.log。
+
+## P6 增补 · A/B 稳定性与运维（2026-12-18）
+
+**数独验收通过，应用版本 427d808。** 本地干净提交上复跑 preflight、lint、test、integration 及 check-delivery.sh 均退出 0，证据 logs/verify-20261217T195146-63aa5960/run.json 和 logs/delivery-20261217T195149-WG0TRb。临时账本下验证了端口冲突、重复实例和正常终止。CLI 只在隔离目录验证命令分发和保留规则。未在真实主机执行清理、重启或运维包迁移。
+
+[GitHub Actions 50143259042](https://github.com/danielzhou/Dams/actions/runs/50143259042) 的 verify、backend、pages 均成功，promote 按分支规则跳过。Lighthouse 就绪版本和 Pages 版本一致。匿名会话可用 3/3，平台生成及改版均开启，个人模型 0 个。
+
+公网检查使用 DAMS_SCENARIO=sudoku、DAMS_EXPECT_EDITS=1 和显式平台计费授权。隔离 Chrome 在 [在线工作区](https://danielzhou.github.io/Dams/) 发送原数独描述，验证 81 格、30 个已知数、首行第三格填 4。将标题改成晚间数独，采用 V2、刷新重开、复核题面并再次填数，恢复并重开 V1 成功。1 次创建、1 次修改、0 次模型修复。E2E 整段耗时 14.39 秒。未覆盖第二次改版、全部历史业务场景、个人 Key 对外代转及主机恢复演练。
+
+### 文档化交接记录
+
+- 来源代理：测试验证。目标代理：总控。
+- 输入文档：code-review.md、docs/plans/ab-deployment.md。
+- 结论摘要：按本次稳定性范围进入 Demo P7。阻塞项：完整 MVP 的供应商准入和全量验收仍保留。风险：主机新命令需独立安装。
+- 验证记录：bash scripts/verify.sh --stage P6 --feature project-versions 退出 0。logs/verify-20261217T195753-6dd9e90d/run.json 和 e2e.log，logs/rollout-427d808.json。通知渠道 none，退出 3。
+- 待确认问题：无本轮阻塞。下一步建议：同步根入口、运维手册和验收范围。
+- 人工确认：负责人本轮直接授权处理 D001–D013，本地数独通过后推送 Demo，线上验证后文档收尾，无需逐阶段确认。
+- memory 归档状态：本阶段无新设计决策，无需更新。

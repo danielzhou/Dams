@@ -1,5 +1,9 @@
 # A · 发布评估记录
 
+**2026-12-18 更新**　A/B 公开 Demo 已按[联合 P7](../project-versions/release.md)完成数独验收。以下内容保留 12 月 15 日首轮判断，不适用于当前运维。当前操作见[部署手册](../../plans/ab-deployment.md)。
+
+## 历史评估
+
 2026-12-15 · P7 · 功能分支 feat/generate-preview · 被测业务提交 c8a99b8
 
 # 1. 发布结论

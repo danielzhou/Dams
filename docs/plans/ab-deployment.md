@@ -2,11 +2,11 @@
 
 **当前 Demo 请直接使用 [§7 GitHub Actions 与 SSH](#7-github-actions-与-ssh)。** §1–5 为原手动流程和验收参考。
 
-适用于 A、B 的 P6 测试环境。操作人手动部署，P6 收齐证据后再由负责人评审 P7。C 暂缓。默认采用 GitHub Pages 的项目地址和 Lighthouse 的独立 API 域；个人 Key 授权域仅在供应商准入后启用。
+A、B 的公开 Demo 采用自动发布，主机引导和固定运维工具升级由操作人执行。C 暂缓。默认采用 GitHub Pages 的项目地址和 Lighthouse 的独立 API 域；个人 Key 授权域仅在供应商准入后启用。
 
 ## 1. 准备并固定版本
 
-- 现行手动流程按 B 的评审顺序从功能分支送测。先单独把 Pages 手动工作流接入默认分支 `dev`，确认 `github-pages` 环境允许送测分支。下文 `RELEASE` 使用送测分支的完整提交 SHA。P6 后再判断功能合并。拟议的自动化流程见 §6。[B 评审](../features/project-versions/code-review.md) · [GitHub 手动工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Pages 工作流配置](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+- 现行手动流程按 B 的评审顺序从功能分支送测。先单独把 Pages 手动工作流接入默认分支 `dev`，确认 `github-pages` 环境允许送测分支。下文 `RELEASE` 使用送测分支的完整提交 SHA。P6 后再判断功能合并。当前自动化流程见 §7。[B 评审](../features/project-versions/code-review.md) · [GitHub 手动工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Pages 工作流配置](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 - GitHub 仓库 Settings → Pages → Build and deployment → Source 选 **GitHub Actions**。从 Pages 确认真实地址。使用项目默认地址时预计为 `https://danielzhou.github.io/Dams/`，`STUDIO_ORIGIN` 对应 `https://danielzhou.github.io`，保留源且去掉路径和尾斜杠。若该 origin 下已有不受你控制的代码，给工作区配置独立 Pages 子域。Pages 用于此开源项目的非商业演示；凭据提交在独立授权域。[Pages 使用限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
 - 在 DNS 给 API 域添加指向 Lighthouse 公网地址的 A 记录。授权域经批准后单独配置。实例在中国内地时，先核对这些域名的备案或接入备案状态。Lighthouse 防火墙开放业务 TCP 443，远程运维按既有来源规则保留。Go 的 8080、8081 只监听环回。[腾讯云备案要求](https://cloud.tencent.com/document/product/243/19630) · [腾讯云 HTTPS 与防火墙检查](https://cloud.tencent.com/document/product/400/53650)
 - 下文主机操作以 Linux、systemd 用户服务及普通部署用户为例。在已有 Nginx/Caddy 的主机复用其 443 入口。Ubuntu/Debian 安装 Caddy 可按[官方安装说明](https://caddyserver.com/docs/install)执行。Go 需 1.26 或更高，构建需 CGO、C 编译器；备份需 `age` 和支持 `sqlite3.Connection.serialize` 的 Python。
@@ -104,7 +104,7 @@ bash scripts/deploy-lighthouse.sh check "$DAMS_RELEASE_SHA" &&
 
 下次升级时，在同一 Lighthouse 检出运行 `git fetch origin`，用 `git switch --detach "$DAMS_RELEASE_SHA"` 检出新审核的 SHA，再运行上面的 check 和 deploy。只改平台费率或 B 开关时沿用同一 SHA，修改服务器配置后按 §8 重启，初始化只做一次。
 
-在 GitHub Actions 的仓库变量配置 `DAMS_PUBLIC_API`。Actions → **Dams Pages (manual)** → 选与 Lighthouse 相同 SHA 所在分支，填 `release` 为完整 SHA 后手动运行。只有 SHA 一致才会构建，制品内生成 `release.txt`。
+在 GitHub Actions 的仓库变量配置 `DAMS_PUBLIC_API`。Actions → **Dams Pages (manual)** → 选与 Lighthouse 相同 SHA 所在分支，填 `release` 为完整 SHA 后手动运行。工作流按输入的完整 SHA 检出代码，发布前核对活动 API，发布后核对两端，制品内生成 `release.txt`。
 
 在 **本机仓库根目录** 编辑 `.env.acceptance`，模板为 [acceptance.env.example](../../deploy/acceptance.env.example)。填 `RELEASE`、`DAMS_PUBLIC_API`、`STUDIO_ORIGIN`、`DAMS_PAGES_URL`（含项目路径），`DAMS_EXPECT_EDITS=0`。先跑只读检查：
 
@@ -186,13 +186,13 @@ bash scripts/deploy-lighthouse.sh prepare
 ops="$HOME/.local/share/dams/ops"
 install -d -m 700 "$ops/scripts/lib" "$ops/deploy"
 install -m 700 scripts/{deploy-lighthouse,deploy-dams,backup,check-smoke}.sh "$ops/scripts/"
-install -m 600 scripts/lib/lighthouse-config.sh "$ops/scripts/lib/"
+install -m 600 scripts/lib/{lighthouse-config.sh,retention.py} "$ops/scripts/lib/"
 install -m 600 deploy/dams.service "$ops/deploy/"
 printf '%s\n' feat/project-versions > "$HOME/.config/dams/branch"
 install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 ```
 
-4. 服务器 `~/.config/dams/.env` 填 Pages 的 HTTPS origin、`APP_PORT=18087` 和`DAMS_EDITS_ENABLED`。沿用初始化生成的 DAMS_SECRET。平台由负责人填写 DEEPSEEK_API_KEY 并核价后开启 DAMS_VERIFIED_RATES。个人授权仍按 §4。服务器 `~/.config/dams/deploy.env` 填 DAMS_PUBLIC_API、AGE_RECIPIENT。HTTPS 反代上游为 `127.0.0.1:18087`，先核对已有 443 服务与回退路径。保留原 8080 供其他应用使用。
+4. 服务器 `~/.config/dams/.env` 填 Pages 的 HTTPS origin、`APP_PORT=18087` 和 `DAMS_EDITS_ENABLED`。沿用初始化生成的 DAMS_SECRET。平台由负责人填写 DEEPSEEK_API_KEY 并核价后开启 DAMS_VERIFIED_RATES。个人授权仍按 §4。服务器 `~/.config/dams/deploy.env` 填 DAMS_PUBLIC_API、AGE_RECIPIENT。HTTPS 反代上游为 `127.0.0.1:18087`，先核对已有 443 服务与回退路径。保留原 8080 供其他应用使用。
 5. [Pages 设置](https://github.com/danielzhou/Dams/settings/pages) 的 Source 选 GitHub Actions。默认地址用项目 URL，Custom domain 留空。到 [Actions Variables](https://github.com/danielzhou/Dams/settings/variables/actions) 创建下表中的公开变量。私钥只填 Secrets。仓库写入者能修改服务代码，只对可信账号授予写入权限。
 
 | Repository variable | 取值 |
@@ -206,10 +206,10 @@ install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 
 ### 每次发布及验证
 
-推送到指定分支就运行 [Dams Demo](../../.github/workflows/deploy-demo.yml)。仓库变量不齐时仅跑 CI。全部就绪后，推送新提交或在 Actions 重新运行当前最新提交的工作流。首次工作流尚未合入默认分支时使用 push 入口。
+推送应用变更到指定分支时运行 [Dams Demo](../../.github/workflows/deploy-demo.yml)。仅变更 docs、memory 或根 README 时不发布。仓库变量不齐时仅跑 CI。全部就绪后，推送新提交或在 Actions 重新运行当前最新提交的工作流。首次工作流尚未合入默认分支时使用 push 入口。
 
 - verify 执行仓库预检、lint、单测、构建和隔离 Chrome 集成。正式 Pages 包只包含公开 API 地址和 SHA。
-- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。从本次工作流下载 `dams-linux-amd64-<SHA>`，经 SHA-256 校验后 SSH 发送单个二进制。主机入口检查命令格式、来源分支、运行序号、50 MiB 上限、摘要。兼容字段只回传旧主机当前状态，新接收器忽略此字段。验证通过后备份已有账本，写入独立版本目录并切换 current 链接，重启用户服务。失败时查主机 `~/.local/share/dams/ops/logs/ssh-*` 和同级 `deploy-*/`，切换失败尝试恢复旧版本。
+- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。从本次工作流下载 `dams-linux-amd64-<SHA>`，经 SHA-256 校验后 SSH 发送单个二进制。主机入口检查命令格式、来源分支、运行序号、50 MiB 上限、摘要。传输格式保留固定占位，接收器忽略该位，开关从服务器读取。验证通过后备份已有账本，写入独立版本目录并切换 current 链接，重启用户服务。失败时查主机 `~/.local/share/dams/ops/logs/ssh-*` 和同级 `deploy-*/`，切换失败尝试恢复旧版本。
 - 服务运行 `~/.local/share/dams/releases/current/dams`。systemd 直接加载 `~/.config/dams/.env`，版本目录只保留版本、程序、摘要、运行编号和账本路径。独立的 deploy.env 只供发布工具读取。旧主机需先完成 §8 的一次迁移。
 - pages 仅在后端通过后执行，发布同一 SHA，等待缓存更新并检查 API、CORS、版本和改版开关。页面发布失败时工作流标红，此时后端可能已切至新版。重新执行最新提交以恢复一致。付费 E2E 按 §2–3 验收，日常 push 只执行免费的冒烟。
 - promote 仅在 dev、开关开启且两端验证成功时快进，分叉时停止。首次功能分支送测独立于正式发布。
@@ -239,19 +239,48 @@ bash scripts/restart.sh
 
 使用普通 KEY=value，值不用引号和空格。日常使用 `bash scripts/start.sh`、`bash scripts/restart.sh`、`bash scripts/stop.sh`。模拟模式用 `bash scripts/restart.sh --fixture`，不读取应用密钥。
 
-[本机工作区](http://127.0.0.1:4173/) 输入「给我写个简单的数独吧，最简单的demo我看下。」。手动填数，要求「只把页面可见标题改为晚间数独」，试用后采用，刷新重开，再恢复原版。也可用 `node src/web/local-live.mjs --confirm-cost` 在独立 Chrome 会话自动验证。每次最多创建和改版各一次、启动修复共两次。仅授权后运行。
+[本机工作区](http://127.0.0.1:4173/) 输入「给我写个简单的数独吧，最简单的demo我看下。」。手动填数，要求「只把页面可见标题改为晚间数独」，试用后采用，刷新重开，再恢复原版。也可用 `bash scripts/check-e2e.sh --local --confirm-cost` 在独立 Chrome 会话自动验证。每次最多创建和改版各一次、启动修复共两次。仅授权后运行。
 
 ### Lighthouse 旧主机仅迁移一次
 
-先确认本地 HEAD 与已发布后端相同。在 Mac 仓库执行 `bash scripts/setup-demo-deploy.sh --copy-upgrade`。它只打包 Git 跟踪的公开运维文件，复制安装命令到剪贴板，无需主机访问 GitHub。进入 Lighthouse 的交互终端，执行 `sudo -iu dams`。若已有 `~/.config/systemd/user/dams.service.d/90-deepseek.conf`，先在私有终端核实它只加载旧助手的 deepseek.env，手工将仍有效的两项平台配置合并进 `~/.config/dams/.env`，将该覆盖文件改名为 `90-deepseek.conf.disabled`。切勿覆盖其他自定义服务配置。只存在旧 deepseek.env 而无覆盖文件时，直接使用 .env 即可。
+自动发布只替换业务程序。此次运维包包含短命令、校验和清理工具，旧主机需独立升级。核对 [运行版本](https://danielzhou.github.io/Dams/release.txt) 与本地最后一次应用提交一致，脚本会跳过仅修改 docs、memory 或根 README 的提交。在 Mac 仓库执行 `bash scripts/setup-demo-deploy.sh --copy-upgrade`。它只打包 Git 跟踪的公开运维文件，复制安装命令到剪贴板，无需主机访问 GitHub。进入 Lighthouse 的交互终端，执行 `sudo -iu dams`。若已有 `~/.config/systemd/user/dams.service.d/90-deepseek.conf`，先在私有终端核实它只加载旧助手的 deepseek.env，手工将仍有效的两项平台配置合并进 `~/.config/dams/.env`，将该覆盖文件改名为 `90-deepseek.conf.disabled`。切勿覆盖其他自定义服务配置。只存在旧 deepseek.env 而无覆盖文件时，直接使用 .env 即可。
 
-粘贴剪贴板命令执行。迁移核对版本、账本配置和原服务单元，并备份旧运维文件。它不会改密钥或重启。随后在同一个 dams 终端执行以下命令。
+粘贴剪贴板命令执行。迁移核对版本、账本配置和原服务单元，并备份旧运维文件。它不会改密钥或重启。已配置的主机先执行 `~/.local/bin/dams status`。若 PATH 包含 `~/.local/bin`，可直接使用短命令。只有要改配置时才需要在同一个 dams 终端执行下列操作。
 
 ```bash
 chmod 600 ~/.config/dams/.env
 nano ~/.config/dams/.env
-bash ~/.local/share/dams/ops/scripts/deploy-lighthouse.sh restart
+~/.local/bin/dams restart
 curl -fsS http://127.0.0.1:18087/healthz
 ```
 
 保留原 `DAMS_SECRET`、`DAMS_DB`、端口和来源。只改平台 Key 和两个开关。以后编辑后直接运行上述 restart，另有 start 和 stop。确认健康响应版本、editsEnabled 及工作区实际可用性。GitHub 同名开关已不参与构建。操作错误先将两个开关置 0，修正所报字段再重启。回退二进制沿用当前配置，避免恢复已撤销的密钥。原服务单元和脚本位于迁移命令输出的备份目录，回退旧流程前须人工复核旧版本配置中的凭据。不要上传任何私有配置或原始账本。
+
+### 服务器命令
+
+| 用途 | 在 Lighthouse 的 dams 账号下执行 |
+|---|---|
+| 查看进程、版本和改版开关 | `dams status` |
+| 阅读最近 80 条服务日志 | `dams logs` |
+| 启动、重启、停止 | `dams start`、`dams restart`、`dams stop` |
+| 预览可清理的旧制品和快照 | `dams retention` |
+
+主机没有短命令时，旧版仍可用 `bash ~/.local/share/dams/ops/scripts/deploy-lighthouse.sh restart`。若看到找不到 npm，检查是否误用了源码目录里的本地开发脚本。主机由 systemd 托管，退出终端后继续运行。
+
+清理默认只列候选。保留最近 5 个版本并额外保护 current 和 previous，保留最近 14 个非空的加密快照。确认备份可恢复、候选内容可以删除且无其他手动备份操作后，才由操作人执行 `dams prune --apply`。此命令会删除符合规则的文件，未配置定时执行。手动构建继承最近的自动发布序号，防止旧工作流重放。
+
+### 公网数独复验
+
+在本机按 §2 设置已公开的验收目标及实际运行的 RELEASE，校对 `.env.acceptance` 内容后执行。该流程会消耗真实平台额度。不要将平台模型 Key 写入验收环境文件。
+
+```bash
+(
+  set -a
+  source ./.env.acceptance
+  set +a
+  export DAMS_EXPECT_EDITS=1 DAMS_LIVE_E2E=approved DAMS_SCENARIO=sudoku
+  bash scripts/verify.sh --stage P6 --feature project-versions
+)
+```
+
+正常执行创建和修改各一次，每次最多一次启动修复。检查新浏览器中正确填数、改名、采用、刷新与恢复，三次题面必须逐格一致。未设置 DAMS_SCENARIO 时仍为原网站与看板场景。阶段检查会保留必选项，前置失败或未执行时跳过付费 E2E。

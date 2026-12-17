@@ -1,8 +1,8 @@
 # Dams MVP · 产品需求与推进顺序
 
-**[Roadmap · 完成情况、验收计划和后续迭代](../plans/roadmap.md)**。Demo 已部署，A、B 处于 P6 业务验收，C 暂缓。第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。
+**[Roadmap · 完成情况、验收计划和后续迭代](../plans/roadmap.md)**。公开 Demo 已完成 A/B 数独验收及 P7 范围评估，C 暂缓。第一个里程碑是用户能从空白创建作品、亲手操作、关闭后再打开。
 
-[产品入口](brief.md) · [变更记录](changelog.md) · 2026-12-15 · [P5 复审](../features/generate-preview/code-review.md) · [P6 验证](../features/generate-preview/testing.md) · [P7 发布结论](../features/generate-preview/release.md)
+[产品入口](brief.md) · [变更记录](changelog.md) · 2026-12-18 · [P5 复审](../features/generate-preview/code-review.md) · [P6 验证](../features/generate-preview/testing.md) · [P7 发布结论](../features/project-versions/release.md)
 
 ## 1. 从一句话到第一个作品
 
@@ -20,11 +20,11 @@
 
 | 顺序 | 当前状态 | 独立交付结果 | 启动条件 |
 |---|---|---|---|
-| 1 · [A 从零创建](../features/generate-preview/requirement.md) | 本地真实数独样例通过，待公网真实生成与 P7 复评 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
-| 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | [P6 本地验证通过，待部署后验收](../features/project-versions/testing.md) | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于 A 本地受测代码。A 与 B 的线上路径均待验收 |
+| 1 · [A 从零创建](../features/generate-preview/requirement.md) | 本地与公网真实数独通过 | 从描述到可操作网站或应用，保存并重新打开首版 | 空白环境可独立使用 |
+| 2 · [B 对话修改与版本恢复](../features/project-versions/requirement.md) | [数独改版、采用、重开和恢复通过](../features/project-versions/testing.md) | 在现有作品上改内容、样式或行为，试用、采用、撤回、恢复 | 基于已保存的首版，二次修改另验 |
 | 3 · [C 保存例子与修改后复验](../features/example-replay/requirement.md) | 已确认暂缓 | 在适用的数值应用上保留用户确认的结果，改版后对比 | A、B 取得真实交付证据，再根据数值工具的使用反馈重评 P1 |
 
-A 的首次 P7 判断为 NO-GO。Demo 部署和版本核验见 [A 的 P6 增补记录](../features/generate-preview/testing.md#7-部署后验证结果)，正式交付仍待业务验收和人工确认。
+A 的首次 P7 判断为 NO-GO。本次 [Demo 联合 P7](../features/project-versions/release.md) 记录更新后的放行范围。完整 MVP 仍有其他验收场景及供应商准入条件。
 
 B 的 [P2 方案](../features/project-versions/solution.md)采用本地双版本加临时候选，试用挂载即计次，每次改版须经用户同意才发送当前版源码。本次优先验收 A、B，C 保留为后续候选。GitHub 上线是产品级交付要求，执行见 [A+B 部署与验收](../plans/ab-deployment.md)。
 

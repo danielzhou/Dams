@@ -2,16 +2,14 @@
 
 2026-12-18 · [产品入口](../product/brief.md) · [验收场景 E1–E8](../product/requirement.md#3-贯穿各次迭代的用户场景) · [公开工作区](https://danielzhou.github.io/Dams/)
 
-**当前目标是让访客打开公开入口，创建一个能操作的作品，刷新后从原版继续修改。** A、B 处于 P6 真实业务验收阶段。C 按负责人决定暂缓。下一次产品评审先看访客能否走完整条路径，以及失败时能否找回作品。
-
-**历史公网快照**　`feat/project-versions` 上的应用提交 [7d2889e](https://github.com/danielzhou/Dams/commit/7d2889e0f9f3df24fedfa5f02888dc1d5c4eeeac) 已构建并更新服务。公开工作区能加载并建立匿名会话。新浏览器显示剩余 3/3，平台返回 `platformAvailable=false`，前后端改版开关均为 0，已开放个人模型数为 0。**访客当前可以打开页面，真实创建和改版尚未开放。** [本次自动构建与发布](https://github.com/danielzhou/Dams/actions/runs/50127870990) · [Pages 当前版本](https://danielzhou.github.io/Dams/release.txt)
+**公开 Demo 已通过数独验收。** [427d808](https://github.com/danielzhou/Dams/commit/427d808fa5e352fe177de125bfdb1057533f5bc2) 的平台创建、改版、采用、重开和恢复已验证。新匿名浏览器可用 3/3 次，个人 Key 渠道未开放。C 暂缓。[P7 交付范围](../features/project-versions/release.md) · [线上版本](https://danielzhou.github.io/Dams/release.txt)
 
 ## 1. 完成情况
 
 | Feature | 能力与范围 | 已验证到哪一步 | 尚缺的证据 |
 |---|---|---|---|
-| [A · 从零创建](../features/generate-preview/requirement.md) | 自由描述、用途澄清、超范围提示、生成单页、隔离预览、窄屏切换、只读源码、首版保存与重开。平台允许一次符合条件的启动修复 | 本地 DeepSeek 生成数独并实际填数、重开。俱乐部网站和看板的完整交互已通过固定样例回归 | 访客从公网创建网站和工具，操作后关闭重开。真实模型下补自拟描述、澄清、失败恢复及费用核对 |
-| [B · 对话修改与版本恢复](../features/project-versions/requirement.md) | 明示发送范围和费用方，授权后基于已采用版生成候选。可对照、放弃、采用、恢复上一版，保留相应对话 | 本机真实数独已验证改名、采用、刷新、恢复和重开。模拟浏览器覆盖 B-AC01–05、07–09，包括两版存档、跨标签冲突、写入失败重试、关写回退 | 公网需服务端开启改版，完成 B-AC06 的采用后重开并再次修改 |
+| [A · 从零创建](../features/generate-preview/requirement.md) | 自由描述、用途澄清、超范围提示、生成单页、隔离预览、窄屏切换、只读源码、首版保存与重开。平台允许一次符合条件的启动修复 | 本地和公网 DeepSeek 生成数独并实际填数、重开。俱乐部网站和看板的完整交互已通过固定样例回归 | 访客从公网创建网站和工具，操作后关闭重开。真实模型下补自拟描述、澄清、失败恢复及费用核对 |
+| [B · 对话修改与版本恢复](../features/project-versions/requirement.md) | 明示发送范围和费用方，授权后基于已采用版生成候选。可对照、放弃、采用、恢复上一版，保留相应对话 | 本机与公网数独已验证改名、采用、刷新、恢复和重开。模拟浏览器覆盖 B-AC01–05、07–09，包括两版存档、跨标签冲突、写入失败重试、关写回退 | 补验 B-AC06 的采用后重开并再次修改 |
 | [C · 记住这个例子](../features/example-replay/requirement.md) | P1 预备稿。目标是用户保存一组输入、操作和预期，改版时自动重跑并显示差异 | 仅完成需求文档预检。当前版本结构没有例子字段，预览通道只报告启动就绪或异常 | C-AC01–06 尚未执行。等真实数值工具使用反馈后重审范围、字段对应和结果变化时的采用规则 |
 
 ### 代码和产品边界
@@ -24,6 +22,8 @@
 
 | 记录 | 结果 | 证据及限制 |
 |---|---|---|
+| 427d808 稳定性 | 通过 | 68 个 Go 叶子用例、27 个 Web 用例、4 个脚本测试。复验端口冲突、重复启动、关写、丢回执和乱序刷新。[清单](debt/debt.md) |
+| 427d808 公网数独 | 通过 | [流水线](https://github.com/danielzhou/Dams/actions/runs/50143259042) 完成双端部署。首行第三格填 4，改为晚间数独，采用 V2 后重开、恢复 V1 后重开，30 个已知数逐格相同。公网创建和修改各一次，无修复。以下旧版记录仅供追溯 |
 | 7d2889e 推送前检查 | 通过 | Go 60 个叶子用例、前端 25 项通过。Go 的 65 条通过事件中有 5 个父测试。常驻服务入口在集成中运行。Go / Web 语句覆盖率为 80.2% / 73.73%。预检、lint、Chrome 模拟集成通过。正式 Go 程序在开关关闭和开启两种配置下均能启动，重启后同一身份能读到原账本 |
 | 7d2889e 公网部署 | 通过 | [CI](https://github.com/danielzhou/Dams/actions/runs/50127870990/job/154566917700) 产出 Linux amd64 程序并用两档配置实际启动。[Lighthouse](https://github.com/danielzhou/Dams/actions/runs/50127870990/job/154569524093) 报告该 SHA 就绪。[Pages](https://github.com/danielzhou/Dams/actions/runs/50127870990/job/154569716553) 发布及联合冒烟通过。本机另验首页、JS、CSS 均为 200，API 与 Pages 的完整 SHA 相同。当前功能分支按规则跳过向 main 推进 |
 | 本地真实创建 | 数独样例通过 | 最终版三次创建和挂载均返回 200，耗时 7.223、6.847、8.511 秒。第二轮填数断言失败，原因未确定。末轮用独立求解器确定第一行第三格为 4，填入后保留 30 个已知数，刷新重开原题一致。样本仅覆盖该提示。[A 验收记录](../features/generate-preview/testing.md) |
@@ -31,7 +31,7 @@
 | E5、E7、E8 | 有受控测试证据 | 模拟覆盖超时、重复回执、预算竞争、迟到结果、取消及单次授权。真实供应商许可、真实账单、现场反代和备份恢复演练仍待核验。[A 闸门](../features/generate-preview/gate-review.md) · [B 闸门](../features/project-versions/gate-review.md) |
 | 配置统一后的真实数独 | 本地通过 | 首轮识别失败，复验创建并填写首行第三格 4，改成「晚间数独」、采用、重开 V2 后再填数，恢复并重开 V1。两轮调用合计 3 次。详见 [P6 增补](../features/project-versions/testing.md) |
 
-本轮开发机保留 `logs/verify-20261217T183432-006528d1/run.json`、`logs/delivery-20261217T183432-FGiEMb`、`logs/sudoku-20261217T182726-FxBU0t/check.log`、`logs/start-20261217T182554-e5d9e786/startup.log` 和公网冒烟 `logs/verify-20261217T184017-9ac31d93/run.json`。时间目录按 UTC 命名。原始日志、浏览器数据和私有配置只在受控环境保留。
+历史应用 7d2889e 的开发机保留 `logs/verify-20261217T183432-006528d1/run.json`、`logs/delivery-20261217T183432-FGiEMb`、`logs/sudoku-20261217T182726-FxBU0t/check.log`、`logs/start-20261217T182554-e5d9e786/startup.log` 和公网冒烟 `logs/verify-20261217T184017-9ac31d93/run.json`。时间目录按 UTC 命名。原始日志、浏览器数据和私有配置只在受控环境保留。
 
 ## 3. 本地验收计划
 
@@ -41,15 +41,15 @@
 |---|---|---|
 | 1 · 每次推送前 | `bash scripts/verify.sh --check preflight --check lint --check test --check integration`，完成后执行 `bash scripts/check-delivery.sh` | 两条命令均退出 0。确认有真实用例计数、Chrome 交互及正式二进制重启记录。检查结果在 `logs/verify-*/` 与 `logs/delivery-*` |
 | 2 · 手动模拟 | `bash scripts/restart.sh --fixture`，在 [本机工作区](http://127.0.0.1:4173/) 输入“给我写个简单的数独吧，最简单的demo我看下。” | 在 4×4 首行第二格填 2，标题改为“晚间数独”，采用、重开再恢复 V1 |
-| 3 · 真实模型联调 | [配置本地 .env](ab-deployment.md#8-deepseek-平台配置) 后 `bash scripts/restart.sh`，确认费用后执行 `node src/web/local-live.mjs --confirm-cost` | 同一提示，独立求解首个空格，采用改名版，刷新重开后再填数，恢复 V1。正常路径两次调用，每轮启动修复最多另一次 |
+| 3 · 真实模型联调 | [配置本地 .env](ab-deployment.md#8-deepseek-平台配置) 后 `bash scripts/restart.sh`，确认费用后执行 `bash scripts/check-e2e.sh --local --confirm-cost` | 同一提示，独立求解首个空格，采用改名版，刷新重开后再填数，恢复 V1。正常路径两次调用，每轮启动修复最多另一次 |
 | 4 · 开关复核 | 将本机 `DAMS_EDITS_ENABLED` 改为 0 并重启，再用相同浏览器打开保存的数独。改回 1 后重启 | 关写能读两版，不能发改版或恢复。重新启用后可恢复。无需重发 Pages |
 
 每次记录提交 SHA、模型或夹具、首次成功操作、耗时、采用后重开版本、调用与扣次、失败类别。失败时记录最短复现步骤并复跑同一项。Harness 退出 1 表示失败，退出 3 表示存在未执行项。
 
 ## 4. 后续迭代与放行条件
 
-1. **完成 A 的公网体验。** 先验证服务器平台配置和预算，再从全新浏览器完成 E1、E2、E6。记录建站、筛选、看板和重开。针对标题或摘要拒绝，区分缺失、空白和长度超限，验证能否在不额外计费的情况下改善成功率。对照 E7 的个人次数和平台账单，逐家处理 E8。若无法取得代转许可，退回 P1 评审个人 Key 范围。
-2. **完成 B 的端到端修改。** 在 A 可用后在服务端设置 `DAMS_EDITS_ENABLED=1` 并重启。执行 E3、E5 和 B-AC06，验证 V1 → 采用 V2 → 刷新重开 → 再改版 → 放弃或恢复。演练关写仍能读两版、恢复后继续编辑。按 [部署与验收手册](ab-deployment.md) 复跑 A/B 的 P6，核对真实结果并取得负责人确认。P7 再评估正式发布、同步根 README 和 release.md。
+1. **完成主机运维工具升级。** 在原有主机按[升级手册](ab-deployment.md#lighthouse-旧主机仅迁移一次)安装短命令，核对版本、账本、日志和清理候选。安排隔离备份恢复与失败回退演练，测量耗时。
+2. **扩大 A/B 实际验收。** 在数独之外验证网站筛选、看板、澄清和二次改版。按 E7 核对账单，E8 逐家核准。完整发布另需补齐供应商、运维及人工验收证据。
 3. **用反馈决定 C 是否启动。** 若数值工具用户频繁在改版后手工复算同一个例子，再重开 C 的 P1。先检验费用分摊 120 元 ÷ 6 人得到 20.00 元，新增球费默认 0 时一致，每人加 2 元时显示 22.00 和差值。缺字段或单位变化显示未验证。阅读计划以 101 页、每天 20 页得到 6 天作为第二类场景。自动重放须在独立实例执行，旧版预期随恢复保留。若反馈集中在首版不可用或改版丢功能，优先修复 A、B。
 
 每次验收后由测试角色在 A/B 的 testing.md 追加证据，负责人确认是否通过。更新本页时同步填写送测版本、实际结果和未通过项。
