@@ -216,3 +216,45 @@ install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 - promote 仅在 dev、开关开启且两端验证成功时快进，分叉时停止。首次功能分支送测独立于正式发布。
 
 验收需核对以上各作业状态和实际版本。首轮还需核对主机日志、真实模型和账本证据。[GitHub 工作流触发](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) · [GitHub Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [OpenSSH 公钥命令限制](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT)
+
+## 8. DeepSeek 平台配置
+
+先用本机完成一次真实创建和一次修改，确认后才推送或操作服务器。为两个环境分别创建项目专用 Key。使用平台 DeepSeek 模式，浏览器里的“个人密钥”属于另一条授权路径。隐藏输入的凭据保存在权限为 0600 的本机或服务器文件中，勿把文件内容粘贴到聊天、云助手命令或工作流变量。[DeepSeek 控制台](https://platform.deepseek.com/api_keys) · [官方计价](https://api-docs.deepseek.com/quick_start/pricing/) · [空配置模板](../../deploy/deepseek.env.example)
+
+### Mac 先试用
+
+在 Dams 仓库根目录运行以下命令。等提示后粘贴 Key，核准费用后输入大写 YES。脚本生成 `.env.deepseek`，复用已有本地签名密钥或生成一个新随机值，设置 `DAMS_VERIFIED_RATES=1` 和 `DAMS_EDITS_ENABLED=1`，重启本地 Go 与工作区。
+
+```bash
+bash scripts/deepseek.sh local setup
+bash scripts/deepseek.sh local status
+```
+
+使用新的浏览器窗口或无痕会话打开 [本机工作区](http://127.0.0.1:4173/)，保留原浏览器项目。确认显示平台 DeepSeek、余额可用且没有“本地模拟”标记。选择俱乐部网站创建，输入“增加周三晚场，保留原有两个场次”，同意发送本次基准，试用、采用、刷新后重新打开并确认场次仍在。
+
+也可以独立运行以下自动验收。它在临时浏览器里创建并修改一个测试项目，检查首版可打开、V2 可保存且重新打开后仍包含周三晚场。仅使用回环工作区和 API。一次正常执行会发起两次真实生成请求，符合条件的启动错误每轮最多追加一次修复。手动与自动各跑一遍会分别计费。验收记录写入 `logs/deepseek-test-*`。
+
+```bash
+bash scripts/deepseek.sh local test --confirm-cost
+```
+
+再次启动用 `bash scripts/deepseek.sh local start`。切回模拟并保留配置用 `bash scripts/restart.sh --fixture`。移除专用配置中的 Key 并切回模拟用 `bash scripts/deepseek.sh local disable`。供应商侧撤销在控制台执行。
+
+### Lighthouse 在本地验收后配置
+
+当前服务器接收二进制制品，配置助手需单独安装。在 Mac 仓库执行以下命令，它只将公开脚本的安装命令放到剪贴板。
+
+```bash
+bash scripts/deepseek.sh copy-server
+```
+
+在腾讯云 OrcaTerm 交互终端中以管理员身份执行 `sudo -iu dams`，已是 dams 用户时跳过。粘贴刚才复制的安装命令并回车，看到安装成功后执行：
+
+```bash
+bash "$HOME/.config/dams/deepseek.sh" server setup
+bash "$HOME/.config/dams/deepseek.sh" server status
+```
+
+仅在隐藏提示出现后输入服务器专用 Key，确认费用后输入 YES。助手将 `DEEPSEEK_API_KEY` 和 `DAMS_VERIFIED_RATES` 写到 `/home/dams/.config/dams/deepseek.env`。通过用户服务的 `dams.service.d/90-deepseek.conf` 最后加载，覆盖版本配置中同名的两项。原 `.env` 继续保存签名密钥、账本路径和改版开关，模型 Key 留空。该方式优先于 §2 的手动配置说明。服务端状态命令报告的是文件状态。下次成功部署时，原有脚本会重新加载 systemd 并重启服务，使配置生效。
+
+先按 §2 验收 A。进入 B 时在同一终端执行 `bash "$HOME/.config/dams/deepseek.sh" server edits-on`，将 [GitHub 仓库变量](https://github.com/danielzhou/Dams/settings/variables/actions) 的 `DAMS_EDITS_ENABLED` 同步设为 1，再发布。用 `server edits-off` 和 GitHub 变量 0 恢复关写。用 `server disable` 清空平台配置后重新部署生效。若需立即停止支出，先在供应商控制台撤销 Key。

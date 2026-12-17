@@ -84,6 +84,12 @@ P5 退出 0，证据 `logs/verify-20261217T164732-07159f7d/run.json`。工作流
 
 本地 P6 的 test、integration 通过，未启用线上检查时整体退出 3，见 `logs/verify-20261217T174617-55f5fa65/run.json`。后补的 `bash scripts/check-delivery.sh` 在本机正式程序两次启动中验证开关、身份与账本，传输格式正反例通过，见 `logs/delivery-20261217T175745-JmaRCC`。它检查仓库协议，远端接收器仍需单独核实。P4、P5 复查均退出 0，见 `logs/verify-20261217T175928-53cc55d5/run.json` 和 `logs/verify-20261217T175939-f31c03e4/run.json`。此新增检查待下一次推送后在 Linux CI 验证。
 
+### 本地 DeepSeek 配置入口复验
+
+新增的独立配置脚本通过 ShellCheck。临时目录与伪终端使用合成输入验证了隐藏录入、取消保留原值、0600 权限、轮换保留签名密钥和停用清空。服务器模式以临时账号目录验证两份配置的覆盖关系及开关读写，未操作真实主机。配置助手导出与原脚本逐字一致。
+
+P4 和 P5 退出 0，证据分别为 `logs/verify-20261217T181217-21f20c31/run.json` 和 `logs/verify-20261217T181257-9319594e/run.json`。本机 A+B 联合回归通过，P6 未执行部署后检查，退出 3，见 `logs/verify-20261217T181315-915d302e/run.json`。真实联调入口拒绝模拟服务，另用隔离测试副本验证一次创建、一次修改和重开，见 `logs/browser-wxlB7Y/local-journey-check.log`。实际 DeepSeek 结果待负责人录入 Key 并授权调用后核对。按本轮要求在本地保留变更。
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。

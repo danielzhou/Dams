@@ -1,6 +1,6 @@
 # Dams · Feature A 开发入口
 
-当前为 P4 实现，尚无生产发布。应用采用 Go HTTP、SQLite、React、TypeScript 与 Vite。工作区见 [web](web/README.md)，独立授权页见 [keypage](keypage/README.md)。以下命令均从仓库根目录执行。
+当前处于 P6，Demo 已部署，真实模型验收待完成。应用采用 Go HTTP、SQLite、React、TypeScript 与 Vite。工作区见 [web](web/README.md)，独立授权页见 [keypage](keypage/README.md)。以下命令均从仓库根目录执行。
 
 ## 本地试用
 
@@ -20,9 +20,9 @@ bash scripts/restart.sh --fixture
 
 ## 正式模型与运行边界
 
-经授权后，将 .env.example 中的服务端设置复制到受保护的本地 .env。不得提交 .env。DAMS_SECRET 为至少 32 字节稳定随机值。平台出资需 DEEPSEEK_API_KEY 和 DAMS_VERIFIED_RATES=1。仅在核准当前模型、计价、输入上界和调用预算后才能启用。真实请求可能产生费用。本地工作区执行 bash scripts/start.sh，启动器固定仅监听环回地址，不开放真实个人密钥页。
+在本机终端运行 `bash scripts/deepseek.sh local setup` 并按提示隐藏输入，确认费率后自动启动真实模式。脚本生成 Git 忽略的 `.env.deepseek`，独立文件中的四项配置在此入口下优先于旧的 `.env.local` 和 `.env`。下次使用 `bash scripts/deepseek.sh local start`。普通 `bash scripts/start.sh` 沿用原配置来源。具体命令、验收和服务器端配置见 [平台模型配置](../docs/plans/ab-deployment.md#8-deepseek-平台配置)。
 
-每个浏览器按北京时间自然日最多成功创建 3 次，平台每天最多 100 次模型尝试，1 美元限额包含在途预留。预留按已核定的 Flash 高峰费率和请求字节数加协议余量估算，不能保证供应商账单。未知费用保留上限，超预留会冻结生成。身份丢失、清除存储和刷新页面不是可靠的自然人鉴权。平台余额与供应商账单需独立监控。不要引入多实例共用本地文件。
+创建和改版共享每个浏览器北京时间自然日 3 次的额度。每个账本每天最多 100 次模型尝试，1 美元限额包含在途预留。按 Flash 高峰费率、上下文上界和最大输出预占。未知费用保留上限，超预留会冻结生成。本地和服务器各有账本，供应商账户账单需单独核对。
 
 ## 复验
 

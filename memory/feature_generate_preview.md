@@ -168,3 +168,7 @@ Go 服务在 Lighthouse 上按审核过的 Git SHA 构建，Pages 在 GitHub Act
 ## Demo 二进制交付（2026-12-18）
 
 按负责人要求，工作流构建前端静态包和 Linux amd64 后端。SSH 将二进制交给固定接收脚本，主机验证摘要和版本顺序，使用本地配置并激活 dams.service。应用发布去除对主机 GitHub 链路和 Go 工具链的依赖。见 [部署映射](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)。
+
+## DeepSeek 配置隔离
+
+本机从专用入口读取 Git 忽略的独立文件，启用改版和平台模式。Lighthouse 通过用户服务的 EnvironmentFile 最后加载平台模型配置。CI、前端产物和版本目录无需携带平台 Key。配置成功和真实模型验收分别记录。[配置与验收](../docs/plans/ab-deployment.md#8-deepseek-平台配置)

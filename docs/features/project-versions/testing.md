@@ -66,6 +66,10 @@ P2 §11 要求人工测试部署。本轮没有获准的部署目标、对应提
 
 提交 25fa3f4 已完成 [Pages 和 Lighthouse 联合发布](https://github.com/danielzhou/Dams/actions/runs/50117313301)。两端版本一致，改版开关为 0，公网冒烟退出 0。证据见 `logs/verify-20261217T175806-7499c9c1/run.json` 与 [A 的部署复验](../generate-preview/testing.md)。待 A 真实生成和重开通过后开启 B，继续验证 B-AC06。
 
+### 本机联调入口
+
+本机平台模式可用 `bash scripts/deepseek.sh local setup` 配置。显式授权后执行 `bash scripts/deepseek.sh local test --confirm-cost`，在新浏览器会话验证首版生成、逐次授权、采用 V2 与刷新恢复。此次模拟回归通过，真实模型与公网 AC06 待实测，详见 [A 联调记录](../generate-preview/testing.md) 与 [配置说明](../../plans/ab-deployment.md#8-deepseek-平台配置)。
+
 # 8. 缺陷记录
 
 第一轮 P6 集成把多个浏览器会话跑在同一服务实例中，共享来源限流桶，读工具的重试等待候选超时。已将各场景拆到独立夹具，保留业务限流。浏览器通过受控 504 验证交互，Go 接口专项用实际模拟模型验证超时后的预占释放及新请求键重试。两条 P5 预览问题的回归通过。无新的业务代码改动。
