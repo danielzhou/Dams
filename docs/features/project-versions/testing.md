@@ -62,6 +62,10 @@ P2 §11 要求人工测试部署。本轮没有获准的部署目标、对应提
 
 主机操作入口补齐后再次运行 `bash scripts/verify.sh --stage P6 --feature project-versions`。文档、预检、test 和 integration 通过，线上 e2e 与 smoke 未执行，整体退出 3，证据 `logs/verify-20261215T130438-5fc40df1/run.json`。等待人工部署后验收双端版本、真实改版与回退。
 
+### Demo 首轮关写发布
+
+提交 25fa3f4 已完成 [Pages 和 Lighthouse 联合发布](https://github.com/danielzhou/Dams/actions/runs/50117313301)。两端版本一致，改版开关为 0，公网冒烟退出 0。证据见 `logs/verify-20261217T175806-7499c9c1/run.json` 与 [A 的部署复验](../generate-preview/testing.md)。待 A 真实生成和重开通过后开启 B，继续验证 B-AC06。
+
 # 8. 缺陷记录
 
 第一轮 P6 集成把多个浏览器会话跑在同一服务实例中，共享来源限流桶，读工具的重试等待候选超时。已将各场景拆到独立夹具，保留业务限流。浏览器通过受控 504 验证交互，Go 接口专项用实际模拟模型验证超时后的预占释放及新请求键重试。两条 P5 预览问题的回归通过。无新的业务代码改动。

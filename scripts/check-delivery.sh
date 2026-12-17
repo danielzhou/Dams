@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Check a local release binary, with no SSH, cloud credentials or model traffic.
+set -euo pipefail
+umask 077
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+mkdir -p "$PROJECT_ROOT/logs"
+log="$(mktemp "$PROJECT_ROOT/logs/delivery-$(date -u +%Y%m%dT%H%M%S)-XXXXXX")"
+echo "Evidence: $log"
+cd "$PROJECT_ROOT"
+for script in scripts/{deploy-demo,deploy-dams,deploy-lighthouse,build-demo}.sh deploy/receive-demo.sh; do
+  bash -n "$script"
+done
+if [[ $# == 0 ]]; then
+  bash scripts/verify.sh --check build
+  binary=logs/dams-build
+else
+  binary="$1"
+fi
+python3 - "$binary" <<'PY' | tee "$log"
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+from string import Template
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+binary = Path(sys.argv[1]).resolve(strict=True)
+release = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+# Check the actual SSH command shape against the receiver without executing shell input.
+sender = Path("scripts/deploy-demo.sh").read_text()
+receiver = Path("deploy/receive-demo.sh").read_text()
+command = Template(re.search(r'"(binary [^"]+)"', sender).group(1))
+pattern = re.search(r"^pattern='([^']+)'", receiver, re.M).group(1)
+for branch in ("dev", "feat/project-versions"):
+    message = command.substitute(GITHUB_REF_NAME=branch, GITHUB_RUN_NUMBER="123",
+                                 GITHUB_SHA=release, DAMS_EXPECT_EDITS="1", DAMS_BINARY_SHA256=digest)
+    match = re.fullmatch(pattern, message)
+    if not match or match.groups() != (branch, "123", release, "1", digest):
+        sys.exit("SSH command and receiver mismatch")
+if re.fullmatch(pattern, f"deploy {release} 1") or re.fullmatch(pattern, message[:-1]):
+    sys.exit("Receiver accepted a legacy or malformed request")
+print("PASS: binary transport contract and legacy command rejection")
+
+origin = "https://studio.example.invalid"
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def request(endpoint, credential=None):
+    headers = {"Origin": origin, "Content-Type": "application/json"}
+    if credential:
+        headers["Authorization"] = "Bearer " + credential
+    body = b"{}" if endpoint.startswith("/v1/") else None
+    with opener.open(urllib.request.Request(url + endpoint, data=body, headers=headers), timeout=2) as reply:
+        return json.load(reply)
+
+with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
+    root = Path(temp)
+    current = root / "current"
+    current.mkdir()
+    (current / "dams").symlink_to(binary)
+    (current / "version.env").write_text(f"RELEASE={release}\n")
+    secret = secrets.token_hex(32)
+    credential = None
+    for enabled in ("0", "1"):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        url = f"http://127.0.0.1:{port}"
+        (current / "service.env").write_text(
+            f"STUDIO_ORIGIN={origin}\nAPP_PORT={port}\nDAMS_DB={root}/test.sqlite\n"
+            f"DAMS_SECRET={secret}\nDAMS_EDITS_ENABLED={enabled}\nDAMS_VERIFIED_RATES=0\n")
+        env = {"PATH": os.environ["PATH"]}
+        for filename in ("service.env", "version.env"):
+            env.update(line.split("=", 1) for line in (current / filename).read_text().splitlines())
+        process = subprocess.Popen([current / "dams"], env=env, cwd=root, stdout=subprocess.DEVNULL)
+        try:
+            for attempt in range(80):
+                if process.poll() is not None:
+                    sys.exit("Go service exited before readiness")
+                try:
+                    health = request("/healthz")
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                sys.exit("Go service readiness timed out")
+            if health != {"fixture": False, "release": release, "editsEnabled": enabled == "1"}:
+                sys.exit("Unexpected version, fixture or edit flag")
+            if not credential:
+                credential = request("/v1/identities")["credential"]
+            session = request("/v1/sessions", credential)
+            if session["quota"]["available"] != 3 or session["quota"]["platformAvailable"]:
+                sys.exit("Unexpected quota or paid model availability")
+            print(f"PASS: release={release} fixture=false edits={enabled} session and SQLite OK")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=10)
+PY

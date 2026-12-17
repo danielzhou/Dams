@@ -52,3 +52,5 @@ B 的本地模拟模式支持从当前作品发起修改、试用候选和恢复
 操作人从 Lighthouse 的 Git 检出运行 `scripts/deploy-lighthouse.sh`，用完整 SHA 做预检并在主机原地构建。首次初始化、代理与分阶段验收命令见 [A+B 部署与 Pages 验收](../docs/plans/ab-deployment.md)。
 
 Demo 由 GitHub Actions 构建静态链接的 Linux amd64 二进制并通过 SSH 传输。主机的固定脚本核验、激活和重启服务，应用端口为 18087。配置和验收顺序见 [自动部署](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)。
+
+推送前从仓库根目录执行 `bash scripts/check-delivery.sh`。脚本构建本机正式程序，用临时账本在随机回环端口启动两次，核对修订、开关、会话恢复和 SSH 命令格式。CI 构建后对 Linux 二进制复用同一检查。检查使用隔离的本地配置，平台计费关闭。

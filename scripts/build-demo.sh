@@ -10,6 +10,7 @@ CGO_ENABLED=1 go build -trimpath -tags 'netgo,osusergo,sqlite_omit_load_extensio
   -ldflags '-s -w -linkmode external -extldflags -static' -o "$binary" .
 headers="$(readelf -l "$binary")"
 [[ "$headers" != *INTERP* ]] || { echo "Unexpected dynamic loader"; exit 1; }
+bash "$PROJECT_ROOT/scripts/check-delivery.sh" "$binary"
 digest="$(sha256sum "$binary" | cut -d' ' -f1)"
 echo "Linux amd64 SHA256 $digest"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then

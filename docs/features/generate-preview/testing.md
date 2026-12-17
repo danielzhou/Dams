@@ -78,13 +78,19 @@ P5 退出 0，证据 `logs/verify-20261217T164732-07159f7d/run.json`。工作流
 
 [14a0b1d 的构建](https://github.com/danielzhou/Dams/actions/runs/50115383469) 通过。前端包和静态 Linux 二进制均已生成。SSH 通过密钥验证后，旧接收器拒绝新版命令，退出 64。一次性安装七份运维文件，逐个校验 SHA-256，服务器返回 VERIFIED 和 BINARY_RECEIVER_READY。后续应用更新仅传送二进制。启动与 Pages 验收仍以重试结果为准。
 
+### Demo 首次发布结果与本地补验
+
+2026-12-18 北京时间 01:52:23，[25fa3f4 的工作流](https://github.com/danielzhou/Dams/actions/runs/50117313301) 完成二进制传输和后端重启。Lighthouse 返回 exit 0、recovery none，主机 SHA-256 与 CI 构建摘要相同。启动记录显示 platform=false、models=0。腾讯云控制台回传的白名单字段已归档至本机 `logs/deploy-20261217T175223-v1L1LM/`。首次 Pages 作业被分支规则拒绝，在 github-pages 环境单独加入送测分支后，重跑 Pages 成功。公网冒烟通过，记录 `logs/verify-20261217T175806-7499c9c1/run.json`。浏览器首次出现 GitHub 错误页，刷新后工作区显示匿名额度 3/3、平台生成暂不可用。
+
+本地 P6 的 test、integration 通过，未启用线上检查时整体退出 3，见 `logs/verify-20261217T174617-55f5fa65/run.json`。后补的 `bash scripts/check-delivery.sh` 在本机正式程序两次启动中验证开关、身份与账本，传输格式正反例通过，见 `logs/delivery-20261217T175745-JmaRCC`。它检查仓库协议，远端接收器仍需单独核实。P4、P5 复查均退出 0，见 `logs/verify-20261217T175928-53cc55d5/run.json` 和 `logs/verify-20261217T175939-f31c03e4/run.json`。此新增检查待下一次推送后在 Linux CI 验证。
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。
 
 # 9. 验收结论
 
-**本地自动验证通过，完整验收未通过，禁止上线。** E1、E2 仅有样例操作记录，E5、E7 有受控异常与额度证据，E6 无公网记录，E8 无真实供应商凭据验证。项目确认的阶段推进授权不代替验收签字。
+**Demo 已发布，完整验收待补。** 首页、后端和联合冒烟通过。E1、E2 和 E6 仍需真实模型交互，E5、E7 有受控异常与额度证据，E8 待供应商准入与真实验证。P7 正式发布结论待复核。
 
 # 10. 上线前建议
 
