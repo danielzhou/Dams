@@ -68,21 +68,33 @@ jobs:
     if: needs.verify.outputs.configured == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      deployed: ${{ steps.activate.outputs.deployed }}
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Deploy matching SHA over SSH
+      - id: activate
+        name: Deploy matching SHA over SSH
         env:
           DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
           DAMS_SSH_USER: ${{ vars.DAMS_SSH_USER }}
           DAMS_SSH_HOST_KEY: ${{ vars.DAMS_SSH_HOST_KEY }}
           DAMS_SSH_KEY: ${{ secrets.DAMS_SSH_KEY }}
           DAMS_EXPECT_EDITS: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
-        run: bash scripts/deploy-demo.sh
+        run: |
+          if [[ -z "$DAMS_SSH_KEY" ]]; then
+            echo "::notice::CI only. Waiting for DAMS_SSH_KEY."
+            echo "### Deployment skipped — missing DAMS_SSH_KEY" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bash scripts/deploy-demo.sh
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
 
   pages:
     needs: backend
+    if: needs.backend.outputs.deployed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -18,7 +18,15 @@ exec 8>"$HOME/.config/dams/receive.lock"
 flock -w 30 8
 cd "$HOME/dams-deploy"
 [[ -z "$(git status --porcelain)" ]]
-git fetch --quiet --no-tags https://github.com/danielzhou/Dams.git "refs/heads/$branch"
+bundle="$(mktemp "$HOME/.config/dams/incoming-XXXXXX")"
+trap 'rm -f "$bundle"' EXIT
+head -c 52428801 > "$bundle"
+[[ "$(stat -c %s "$bundle")" -le 52428800 ]] || exit 65
+latest="$(curl -qfsS --retry 2 --max-time 20 --proto '=https' \
+  -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/danielzhou/Dams/commits/$branch")"
+[[ "$latest" == "$release" ]] || { echo "Revision is no longer current."; exit 1; }
+git bundle verify "$bundle" >/dev/null 2>&1
+git -c fetch.fsckObjects=true fetch --quiet --no-tags "$bundle" HEAD
 [[ "$(git rev-parse FETCH_HEAD)" == "$release" ]] ||
   { echo "Refusing a superseded or unrelated revision."; exit 1; }
 grep -Fxq "DAMS_EDITS_ENABLED=$edits" "$HOME/.config/dams/.env" ||

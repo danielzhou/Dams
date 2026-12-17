@@ -61,6 +61,8 @@ P2 §11 要求人工测试部署。未执行，未取得可核验的测试环境
 
 P5 退出 0，证据 `logs/verify-20261217T164732-07159f7d/run.json`。工作流通过 actionlint，三个新增脚本通过 ShellCheck。模拟集成已通过，`logs/verify-20261217T163826-8f584238/run.json` 总退出 3。主机初查已确认现有端口冲突，需单独验证 18087、TLS 和 SSH。真实调用与双端冒烟以运行证据为准。
 
+主机访问 GitHub Git 协议中断，GitHub commits API 与 codeload 归档可用。改用 SSH 输入 Git bundle，并由主机核对提交。已在本机独立空仓验证创建、对象检查、导入、SHA 比对与检出。首轮 GitHub Actions 的 verify 成功，部署配置尚未到位，后续任务跳过。现场 SSH、TLS 仍需验证。
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。

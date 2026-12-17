@@ -179,11 +179,17 @@ DeepSeek 允许把平台 API 集成到面向终端用户的应用，同时要求
 
 1. 在 Mac 仓库根目录执行 `bash scripts/setup-demo-deploy.sh`。私钥写在当前用户的私有配置目录。脚本仅输出 SSH 公钥授权行、备份公钥和本机复制命令。将 SSH 私钥填入 [New repository secret](https://github.com/danielzhou/Dams/settings/secrets/actions/new)，名为 `DAMS_SSH_KEY`。复制后清空剪贴板。备份私钥由负责人保管。
 2. 在 Lighthouse 创建独立普通用户 `dams` 并开启 linger。通过可信控制台为该用户添加脚本输出的完整公钥授权行，保留 `restrict` 和 `command` 限制。确认主机 Ed25519 公钥，GitHub 用该公钥校验远端。主机上准备 Git、Go 1.26+、C 编译器、age、Python 3.11、curl、flock。Go 和 age 可安装在部署账号的 `~/.local/bin`。所有 SSH 发布固定走 TCP 22。
-3. 在部署账号下完成以下首次初始化。对照工作流所在分支，确保检出的版本含接收脚本。升级接收脚本时单独核对后重新安装。
+3. 在部署账号下完成以下首次初始化。服务器直连 Git 不稳定时使用 GitHub HTTPS 归档引导，后续 Actions 通过 SSH 发送 Git bundle。接收脚本在仓库外单独安装，升级时核对后重新安装。
 
 ```bash
-git clone --branch feat/project-versions https://github.com/danielzhou/Dams.git "$HOME/dams-deploy"
-cd "$HOME/dams-deploy"
+export PATH="$HOME/.local/bin:$PATH"
+git init -q "$HOME/dams-deploy"
+bootstrap="$(mktemp -d)"
+release="$(curl -qfsS -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danielzhou/Dams/commits/feat/project-versions)"
+[[ "$release" =~ ^[a-f0-9]{40}$ ]] || exit 1
+curl -qfsS "https://codeload.github.com/danielzhou/Dams/tar.gz/$release" -o "$bootstrap/src.tgz"
+tar -xzf "$bootstrap/src.tgz" --strip-components=1 -C "$bootstrap"
+cd "$bootstrap"
 bash scripts/deploy-lighthouse.sh prepare
 install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 printf '%s\n' feat/project-versions > "$HOME/.config/dams/branch"
@@ -207,7 +213,7 @@ printf '%s\n' feat/project-versions > "$HOME/.config/dams/branch"
 推送到指定分支就运行 [Dams Demo](../../.github/workflows/deploy-demo.yml)。仓库变量不齐时仅跑 CI。全部就绪后，推送新提交或在 Actions 重新运行当前最新提交的工作流。首次工作流尚未合入默认分支时使用 push 入口。
 
 - verify 执行仓库预检、lint、单测、构建和隔离 Chrome 集成。正式 Pages 包只包含公开 API 地址、开关和 SHA。
-- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。主机入口只接收固定格式命令，校验分支头与开关后才执行已有部署脚本。失败时查主机 `logs/ssh-*` 和 `logs/deploy-*/`。主机启动失败时脚本尝试恢复上版。
+- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。将已测提交及其历史打成 Git bundle 通过 SSH 标准输入传输，上限 50 MiB。主机用 GitHub API 独立核对分支头，再验证 bundle 的目标提交和开关，调用原部署脚本。失败时查主机 `logs/ssh-*` 和 `logs/deploy-*/`。主机启动失败时脚本尝试恢复上版。
 - pages 仅在后端通过后执行，发布同一 SHA，等待缓存更新并检查 API、CORS、版本和改版开关。页面发布失败时工作流标红，此时后端可能已切至新版。重新执行最新提交以恢复一致。付费 E2E 按 §2–3 验收，日常 push 只执行免费的冒烟。
 - promote 仅在 dev、开关开启且两端验证成功时快进，分叉时停止。首次功能分支送测独立于正式发布。
 
