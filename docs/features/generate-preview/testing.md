@@ -90,6 +90,19 @@ P5 退出 0，证据 `logs/verify-20261217T164732-07159f7d/run.json`。工作流
 
 P4 和 P5 退出 0，证据分别为 `logs/verify-20261217T181217-21f20c31/run.json` 和 `logs/verify-20261217T181257-9319594e/run.json`。本机 A+B 联合回归通过，P6 未执行部署后检查，退出 3，见 `logs/verify-20261217T181315-915d302e/run.json`。真实联调入口拒绝模拟服务，另用隔离测试副本验证一次创建、一次修改和重开，见 `logs/browser-wxlB7Y/local-journey-check.log`。实际 DeepSeek 结果待负责人录入 Key 并授权调用后核对。按本轮要求在本地保留变更。
 
+### 数独原话的本地真实模型复验
+
+初始日志 `logs/start-20261217T181518-6b9f1197/startup.log` 显示两次生成 502，耗时 14.912 和 9.547 秒，账本已释放个人名额，旧日志无法确认两次各自的拒绝规则。隔离浏览器使用同一数独描述重试，依次复现合法 JSON 结构不符、启动修复响应结构错误、作品五字段与 kind 同层。另一次返回 JS 导航相关关键字，未放宽脚本校验。诊断见 `logs/start-20261217T182218-f596e90d/startup.log` 和 `logs/start-20261217T182446-13e231ba/startup.log`。
+
+| 检查 | 结果与证据 |
+|---|---|
+| `bash scripts/test.sh` | 修改前新增两个回归失败，`logs/verify-20261217T182402-a7c33645/run.json`。修复后复跑退出 0，包含 60 个 Go 叶子用例、25 个 Web 用例通过，失败 0，1 个常驻服务入口在集成中运行，`logs/verify-20261217T182822-2ef171ab/run.json` |
+| `bash scripts/verify.sh --stage P5 --feature generate-preview` | 退出 0，`logs/verify-20261217T182849-217ab83d/run.json` |
+| `bash scripts/verify.sh --stage P6 --feature generate-preview` | 本地预检、单测及 Chrome 集成通过，线上检查未执行，退出 3，`logs/verify-20261217T182908-0bf5546e/run.json` |
+| 本机 DeepSeek 与 Chrome | 最终版三次创建和挂载均为 200，耗时 7.223、6.847、8.511 秒。首轮填数及重开通过，第二轮按临时 DOM 标记检查填数失败，原因未定。末轮改用格子索引和独立求解，第一行第三格填 4，30 个已知数保留，刷新重开后原题一致，无重生成。见 `logs/sudoku-20261217T182726-FxBU0t/check.log` 及同目录截图 |
+
+本次排查合计 7 次主动创建及 1 次自动修复，账本按峰时估算共 38,381 微美元。测试使用独立浏览器上下文，未覆盖原浏览器记录。本地修复待用户体验，远端仍为原部署。memory 归档见 [真实模型的作品格式兼容](../../../memory/feature_generate_preview.md)。
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。

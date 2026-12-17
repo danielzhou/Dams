@@ -172,3 +172,7 @@ Go 服务在 Lighthouse 上按审核过的 Git SHA 构建，Pages 在 GitHub Act
 ## DeepSeek 配置隔离
 
 本机从专用入口读取 Git 忽略的独立文件，启用改版和平台模式。Lighthouse 通过用户服务的 EnvironmentFile 最后加载平台模型配置。CI、前端产物和版本目录无需携带平台 Key。配置成功和真实模型验收分别记录。[配置与验收](../docs/plans/ab-deployment.md#8-deepseek-平台配置)
+
+## 真实模型的作品格式兼容
+
+数独联调复现了供应商把五个作品字段和 kind 放在同一层的现象。上游适配器允许明确标识为 artifact 的完整等价结构，统一校验后再交给浏览器。修复轮的示例使用同一嵌套结构并排除服务端元数据。无效结构、策略拒绝、截断仍按原规则处理。诊断只记请求 ID 和固定拒绝类别。见 [A 的验证记录](../docs/features/generate-preview/testing.md)。

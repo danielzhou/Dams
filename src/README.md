@@ -26,6 +26,8 @@ bash scripts/restart.sh --fixture
 
 ## 复验
 
+上游返回无效作品时，在对应启动目录的 `startup.log` 按 `msg=model_rejected` 和 `id` 关联生成记录。拒绝原因包括截断、JSON 语法、字段结构和脚本策略等。模型偶尔将五个作品字段与 `kind=artifact` 放在同一层时，服务端先归一化再校验，修复请求使用与生成一致的嵌套格式。
+
 ~~~bash
 bash scripts/verify.sh --stage P4 --feature generate-preview
 bash scripts/verify.sh --check build

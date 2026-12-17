@@ -350,6 +350,7 @@ func (s *server) create(sub string, r *http.Request) (any, error) {
 func (s *server) run(ctx context.Context, t task, in input, call modelCall) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	call.RequestID = t.ID
 	a, amount, e := s.engine.generate(ctx, call)
 	if e == fault("PROVIDER_AUTH_FAILED") && t.Payer == "platform" {
 		e = offline
