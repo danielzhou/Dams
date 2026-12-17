@@ -6,32 +6,35 @@ export PATH="$HOME/.local/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin"
 XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export XDG_RUNTIME_DIR
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-export GIT_TERMINAL_PROMPT=0
 [[ "$(id -un)" == dams ]]
-[[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^deploy\ ([0-9a-f]{40})\ ([01])$ ]] || exit 64
-release="${BASH_REMATCH[1]}"
-edits="${BASH_REMATCH[2]}"
+pattern='^binary (feat/project-versions|dev) ([1-9][0-9]{0,14}) ([0-9a-f]{40}) ([01]) ([0-9a-f]{64})$'
+[[ "${SSH_ORIGINAL_COMMAND:-}" =~ $pattern ]] || exit 64
+source_branch="${BASH_REMATCH[1]}"
+sequence="${BASH_REMATCH[2]}"
+release="${BASH_REMATCH[3]}"
+edits="${BASH_REMATCH[4]}"
+digest="${BASH_REMATCH[5]}"
 read -r branch < "$HOME/.config/dams/branch"
-[[ "$branch" == feat/project-versions || "$branch" == dev ]] || exit 65
+[[ "$branch" == "$source_branch" ]] || exit 65
 
 exec 8>"$HOME/.config/dams/receive.lock"
 flock -w 30 8
-cd "$HOME/dams-deploy"
-[[ -z "$(git status --porcelain)" ]]
-bundle="$(mktemp "$HOME/.config/dams/incoming-XXXXXX")"
-trap 'rm -f "$bundle"' EXIT
-head -c 52428801 > "$bundle"
-[[ "$(stat -c %s "$bundle")" -le 52428800 ]] || exit 65
-latest="$(curl -qfsS --retry 2 --max-time 20 --proto '=https' \
-  -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/danielzhou/Dams/commits/$branch")"
-[[ "$latest" == "$release" ]] || { echo "Revision is no longer current."; exit 1; }
-git bundle verify "$bundle" >/dev/null 2>&1
-git -c fetch.fsckObjects=true fetch --quiet --no-tags "$bundle" HEAD
-[[ "$(git rev-parse FETCH_HEAD)" == "$release" ]] ||
-  { echo "Refusing a superseded or unrelated revision."; exit 1; }
+cd "$HOME/.local/share/dams/ops"
+current="$HOME/.local/share/dams/releases/current"
+if [[ -f "$current/run-number" ]]; then
+  read -r previous < "$current/run-number"
+  [[ "$previous" =~ ^[0-9]+$ && "$sequence" -ge "$previous" ]] ||
+    { echo "Superseded workflow run"; exit 1; }
+fi
+binary="$(mktemp "$HOME/.local/share/dams/incoming-XXXXXX")"
+trap 'rm -f "$binary"' EXIT
+head -c 52428801 > "$binary"
+[[ -s "$binary" && "$(stat -c %s "$binary")" -le 52428800 ]] || exit 65
+printf '%s  %s\n' "$digest" "$binary" | sha256sum -c --status ||
+  { echo "Backend checksum mismatch"; exit 1; }
 grep -Fxq "DAMS_EDITS_ENABLED=$edits" "$HOME/.config/dams/.env" ||
   { echo "Set the same edits flag on Lighthouse and GitHub."; exit 1; }
-git switch --quiet --detach "$release"
+export DAMS_BINARY="$binary" DAMS_BINARY_SHA256="$digest" DAMS_RUN_NUMBER="$sequence"
 # Keep private host diagnostics off the public workflow log.
 mkdir -p logs
 record="$(mktemp "logs/ssh-$(date -u +%Y%m%dT%H%M%S)-XXXXXX")"

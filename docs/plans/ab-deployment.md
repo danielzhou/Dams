@@ -11,7 +11,7 @@
 - 在 DNS 给 API 域添加指向 Lighthouse 公网地址的 A 记录。授权域经批准后单独配置。实例在中国内地时，先核对这些域名的备案或接入备案状态。Lighthouse 防火墙开放业务 TCP 443，远程运维按既有来源规则保留。Go 的 8080、8081 只监听环回。[腾讯云备案要求](https://cloud.tencent.com/document/product/243/19630) · [腾讯云 HTTPS 与防火墙检查](https://cloud.tencent.com/document/product/400/53650)
 - 下文主机操作以 Linux、systemd 用户服务及普通部署用户为例。在已有 Nginx/Caddy 的主机复用其 443 入口。Ubuntu/Debian 安装 Caddy 可按[官方安装说明](https://caddyserver.com/docs/install)执行。Go 需 1.26 或更高，构建需 CGO、C 编译器；备份需 `age` 和支持 `sqlite3.Connection.serialize` 的 Python。
 
-**交付方式固定为主机拉源码构建。** Lighthouse 的 Linux 普通部署账号从公开仓库检出人工确认的提交，`deploy-dams.sh` 在该主机上用 Go 和 C 编译器构建含 SQLite CGO 的二进制。GitHub Actions 自己构建静态前端。两边核对同一个完整提交 SHA，本机用于提交评审、生成备份密钥与验收。
+**手动回退方式采用主机拉源码构建。Demo 自动化见 §7。** Lighthouse 的 Linux 普通部署账号从公开仓库检出人工确认的提交，`deploy-dams.sh` 在该主机上用 Go 和 C 编译器构建含 SQLite CGO 的二进制。GitHub Actions 自己构建静态前端。两边核对同一个完整提交 SHA，本机用于提交评审、生成备份密钥与验收。
 
 ### 首次检出与初始化（Lighthouse）
 
@@ -173,26 +173,23 @@ DeepSeek 允许把平台 API 集成到面向终端用户的应用，同时要求
 
 ## 7. GitHub Actions 与 SSH
 
-2026-12-18，负责人选定 Demo 使用推送触发。公开仓库由 GitHub 托管 runner 执行测试和前端构建，主机上使用独立的 dams 账号从公开仓库检出同一 SHA 并编译 Go。模型 Key 和签名密钥归主机管理。此授权适用于 Demo。正式 P7 仍需记录线上验证结论。
+2026-12-18，负责人选定 Demo 使用推送触发。公开仓库由 GitHub 托管 runner 执行测试和前端构建，Actions 在 Linux x86_64 上构建静态 Go 二进制，主机仅接收校验后的可执行文件。模型 Key 和签名密钥归主机管理。此授权适用于 Demo。正式 P7 仍需记录线上验证结论。
 
 ### 一次性设置
 
 1. 在 Mac 仓库根目录执行 `bash scripts/setup-demo-deploy.sh`。私钥写在当前用户的私有配置目录。脚本仅输出 SSH 公钥授权行、备份公钥和本机复制命令。将 SSH 私钥填入 [New repository secret](https://github.com/danielzhou/Dams/settings/secrets/actions/new)，名为 `DAMS_SSH_KEY`。复制后清空剪贴板。备份私钥由负责人保管。
 2. 在 Lighthouse 创建独立普通用户 `dams` 并开启 linger。通过可信控制台为该用户添加脚本输出的完整公钥授权行，保留 `restrict` 和 `command` 限制。确认主机 Ed25519 公钥，GitHub 用该公钥校验远端。主机上准备 Git、Go 1.26+、C 编译器、age、Python 3.11、curl、flock。Go 和 age 可安装在部署账号的 `~/.local/bin`。所有 SSH 发布固定走 TCP 22。
-3. 在部署账号下完成以下首次初始化。服务器直连 Git 不稳定时使用 GitHub HTTPS 归档引导，后续 Actions 通过 SSH 发送 Git bundle。接收脚本在仓库外单独安装，升级时核对后重新安装。
+3. 首次由部署账号从可信的送测提交安装固定脚本。先用 GitHub 源码归档在临时目录准备该版本，再在解压后的项目根目录执行下列配置。已有主机只需更新脚本及接收入口。日常发布在独立的 ops 目录使用固定脚本，服务器无需拉取应用源码、安装 Go 依赖或编译二进制。
 
 ```bash
-export PATH="$HOME/.local/bin:$PATH"
-git init -q "$HOME/dams-deploy"
-bootstrap="$(mktemp -d)"
-release="$(curl -qfsS -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danielzhou/Dams/commits/feat/project-versions)"
-[[ "$release" =~ ^[a-f0-9]{40}$ ]] || exit 1
-curl -qfsS "https://codeload.github.com/danielzhou/Dams/tar.gz/$release" -o "$bootstrap/src.tgz"
-tar -xzf "$bootstrap/src.tgz" --strip-components=1 -C "$bootstrap"
-cd "$bootstrap"
 bash scripts/deploy-lighthouse.sh prepare
-install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
+ops="$HOME/.local/share/dams/ops"
+install -d -m 700 "$ops/scripts/lib" "$ops/deploy"
+install -m 700 scripts/{deploy-lighthouse,deploy-dams,backup,check-smoke}.sh "$ops/scripts/"
+install -m 600 scripts/lib/lighthouse-config.sh "$ops/scripts/lib/"
+install -m 600 deploy/dams.service "$ops/deploy/"
 printf '%s\n' feat/project-versions > "$HOME/.config/dams/branch"
+install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 ```
 
 4. 服务器 `~/.config/dams/.env` 填 Pages 的 HTTPS origin、`APP_PORT=18087` 和与 GitHub 一致的 `DAMS_EDITS_ENABLED`。沿用初始化生成的 DAMS_SECRET。平台由负责人填写 DEEPSEEK_API_KEY 并核价后开启 DAMS_VERIFIED_RATES。个人授权仍按 §4。服务器 `~/.config/dams/deploy.env` 填 DAMS_PUBLIC_API、AGE_RECIPIENT。HTTPS 反代上游为 `127.0.0.1:18087`，先核对已有 443 服务与回退路径。保留原 8080 供其他应用使用。
@@ -213,7 +210,8 @@ printf '%s\n' feat/project-versions > "$HOME/.config/dams/branch"
 推送到指定分支就运行 [Dams Demo](../../.github/workflows/deploy-demo.yml)。仓库变量不齐时仅跑 CI。全部就绪后，推送新提交或在 Actions 重新运行当前最新提交的工作流。首次工作流尚未合入默认分支时使用 push 入口。
 
 - verify 执行仓库预检、lint、单测、构建和隔离 Chrome 集成。正式 Pages 包只包含公开 API 地址、开关和 SHA。
-- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。将已测提交及其历史打成 Git bundle 通过 SSH 标准输入传输，上限 50 MiB。主机用 GitHub API 独立核对分支头，再验证 bundle 的目标提交和开关，调用原部署脚本。失败时查主机 `logs/ssh-*` 和 `logs/deploy-*/`。主机启动失败时脚本尝试恢复上版。
+- backend 独立作业使用 OpenSSH 固定主机公钥，临时密钥文件仅当前用户可读，退出时清理。从本次工作流下载 `dams-linux-amd64-<SHA>`，经 SHA-256 校验后 SSH 发送单个二进制。主机入口检查命令格式、来源分支、运行序号、50 MiB 上限、摘要和改版开关。验证通过后备份已有账本，写入独立版本目录并切换 current 链接，重启用户服务。失败时查主机 `~/.local/share/dams/ops/logs/ssh-*` 和同级 `deploy-*/`，切换失败尝试恢复旧版本。
+- 服务使用 `~/.local/share/dams/releases/current/dams`，本机 `~/.config/dams/.env` 在部署时复制为该版本的 `service.env`，`version.env` 注入 RELEASE。修改运行配置后重新发布生效。`~/.config/dams/deploy.env` 只给发布脚本读取 API 地址和备份公钥。
 - pages 仅在后端通过后执行，发布同一 SHA，等待缓存更新并检查 API、CORS、版本和改版开关。页面发布失败时工作流标红，此时后端可能已切至新版。重新执行最新提交以恢复一致。付费 E2E 按 §2–3 验收，日常 push 只执行免费的冒烟。
 - promote 仅在 dev、开关开启且两端验证成功时快进，分叉时停止。首次功能分支送测独立于正式发布。
 

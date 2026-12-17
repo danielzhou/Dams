@@ -407,6 +407,8 @@ DEBUG 仅本地记录状态迁移，INFO 正常完成，WARN 限流、用户取�
 
 ## 11.1 确认的部署拓扑
 
+Demo 部署更新（2026-12-18）：按负责人要求由 Actions 构建 Linux amd64 二进制及静态工作区。SSH 只向独立部署账号交付受校验的 Go 制品，主机从自己的私有配置启动 `dams.service`，静态资源走 GitHub Pages。原方案中的主机编译作为手动路径保留。实际自动化入口以 [部署手册 §7](../../plans/ab-deployment.md#7-github-actions-与-ssh) 为准。
+
 ~~~text
 GitHub dev 代码 ── 人工审核发布的同一 commit
   ├─ 工作区静态产物 → GitHub Pages HTTPS → 浏览器：预览、源码、项目存储

@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       configured: ${{ steps.config.outputs.ready }}
+      digest: ${{ steps.binary.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -29,10 +30,22 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/install-app.sh
-      - name: Verify code and browser flows
+      - name: Lint and unit tests
+        run: bash scripts/verify.sh --check preflight --check lint --check test
+      - name: Chrome integration
         env:
           CHROME_BIN: /usr/bin/google-chrome
-        run: bash scripts/verify.sh --check preflight --check lint --check test --check build --check integration
+        run: bash scripts/verify.sh --check integration
+      - id: binary
+        name: Build static Go executable for Lighthouse
+        run: bash scripts/build-demo.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dams-linux-amd64-${{ github.sha }}
+          path: logs/dams-linux-amd64
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
       - id: config
         name: Check demo settings
         env:
@@ -73,8 +86,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dams-linux-amd64-${{ github.sha }}
+          path: logs
       - id: activate
         name: Deploy matching SHA over SSH
         env:
@@ -82,12 +98,13 @@ jobs:
           DAMS_SSH_USER: ${{ vars.DAMS_SSH_USER }}
           DAMS_SSH_HOST_KEY: ${{ vars.DAMS_SSH_HOST_KEY }}
           DAMS_SSH_KEY: ${{ secrets.DAMS_SSH_KEY }}
+          DAMS_BINARY_SHA256: ${{ needs.verify.outputs.digest }}
           DAMS_EXPECT_EDITS: ${{ vars.DAMS_EDITS_ENABLED == '1' && '1' || '0' }}
         run: |
           if [[ -z "$DAMS_SSH_KEY" ]]; then
             echo "::notice::CI only. Waiting for DAMS_SSH_KEY."
             echo "### Deployment skipped — missing DAMS_SSH_KEY" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            exit 1
           fi
           bash scripts/deploy-demo.sh
           echo "deployed=true" >> "$GITHUB_OUTPUT"

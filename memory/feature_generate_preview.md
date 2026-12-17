@@ -164,3 +164,7 @@ Go 服务在 Lighthouse 上按审核过的 Git SHA 构建，Pages 在 GitHub Act
 ## Demo 发布选择（2026-12-18）
 
 负责人指定 Actions 通过受限 SSH 触发主机的固定版本部署。GitHub 仅保存专用部署私钥，Go 服务配置在主机本地初始化。独立端口避免与既有应用冲突。Sites 仅做兼容性评估。[部署手册](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)
+
+## Demo 二进制交付（2026-12-18）
+
+按负责人要求，工作流构建前端静态包和 Linux amd64 后端。SSH 将二进制交给固定接收脚本，主机验证摘要和版本顺序，使用本地配置并激活 dams.service。应用发布去除对主机 GitHub 链路和 Go 工具链的依赖。见 [部署映射](../docs/plans/ab-deployment.md#7-github-actions-与-ssh)。

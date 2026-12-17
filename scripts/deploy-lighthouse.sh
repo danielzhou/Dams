@@ -60,11 +60,8 @@ prepare() {
   printf '请编辑 %s 和 %s，然后运行 check <SHA>。\n' "$DAMS_SERVICE_ENV" "$operator_env"
 }
 
-check() {
-  local command_name file go_version go_minor go_patch
-  for command_name in git go cc curl python3 systemctl journalctl stat sha256sum flock age; do
-    command -v "$command_name" >/dev/null || fail "缺少依赖：$command_name"
-  done
+check_source() {
+  local go_version go_minor
   [[ "$(git -C "$PROJECT_ROOT" rev-parse HEAD)" == "$RELEASE" ]] ||
     fail '仓库 HEAD 与送测 SHA 不同，请按手册检出对应提交。'
   [[ -z "$(git -C "$PROJECT_ROOT" status --porcelain)" ]] ||
@@ -72,8 +69,21 @@ check() {
   go_version="$(GOTOOLCHAIN=local go env GOVERSION)"
   [[ "$go_version" =~ ^go1\.([0-9]+)\.([0-9]+)$ ]] || fail '请安装 Go 1.26 或更高的稳定版本。'
   go_minor="${BASH_REMATCH[1]}"
-  go_patch="${BASH_REMATCH[2]}"
   (( go_minor >= 26 )) || fail '请安装 Go 1.26 或更高的稳定版本。'
+}
+
+check() {
+  local command_name file
+  local required=(curl python3 systemctl journalctl stat sha256sum flock age)
+  if [[ -z "${DAMS_BINARY:-}" ]]; then
+    required+=(git go cc)
+  fi
+  for command_name in "${required[@]}"; do
+    command -v "$command_name" >/dev/null || fail "缺少依赖：$command_name"
+  done
+  if [[ -z "${DAMS_BINARY:-}" ]]; then
+    check_source
+  fi
   python3 -c 'import sqlite3; assert hasattr(sqlite3.Connection, "serialize")' ||
     fail 'Python sqlite3 缺少 serialize，无法执行加密账本备份。'
   systemctl --user show-environment >/dev/null ||
@@ -114,8 +124,7 @@ check() {
   export STUDIO_ORIGIN DAMS_PUBLIC_API DAMS_DB DAMS_EXPECT_EDITS AGE_RECIPIENT
   export GOTOOLCHAIN=local CGO_ENABLED=1
   unset DAMS_SECRET DEEPSEEK_API_KEY
-  printf '预检通过。送测提交 %s，Go 1.%s.%s，改版开关 %s。\n' \
-    "$RELEASE" "$go_minor" "$go_patch" "$DAMS_EXPECT_EDITS"
+  printf '预检通过。送测提交 %s，改版开关 %s。\n' "$RELEASE" "$DAMS_EXPECT_EDITS"
 }
 
 if [[ "$action" == prepare ]]; then

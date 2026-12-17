@@ -5,8 +5,14 @@ umask 077
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${RELEASE:?full git commit}" "${DAMS_INSTALL:?absolute service directory}" "${DAMS_PUBLIC_API:?}" "${STUDIO_ORIGIN:?}" "${DAMS_SERVICE_ENV:?absolute path to the protected service env}"
 [[ "${1:-}" == "--confirm-$RELEASE" && "$(uname -s)" == Linux && "$DAMS_INSTALL" == /* && -d "$DAMS_INSTALL" ]]
-[[ "$RELEASE" =~ ^[a-f0-9]{40}$ && "$(git -C "$PROJECT_ROOT" rev-parse HEAD)" == "$RELEASE" ]]
-[[ -z "$(git -C "$PROJECT_ROOT" status --porcelain)" ]]
+[[ "$RELEASE" =~ ^[a-f0-9]{40}$ ]]
+if [[ -n "${DAMS_BINARY:-}" ]]; then
+  [[ -f "$DAMS_BINARY" && ! -L "$DAMS_BINARY" && -O "$DAMS_BINARY" ]]
+  [[ "${DAMS_BINARY_SHA256:-}" =~ ^[0-9a-f]{64}$ && "${DAMS_RUN_NUMBER:-}" =~ ^[0-9]+$ ]]
+else
+  [[ "$(git -C "$PROJECT_ROOT" rev-parse HEAD)" == "$RELEASE" ]]
+  [[ -z "$(git -C "$PROJECT_ROOT" status --porcelain)" ]]
+fi
 [[ "$DAMS_SERVICE_ENV" == /* && -f "$DAMS_SERVICE_ENV" && ! -L "$DAMS_SERVICE_ENV" && -O "$DAMS_SERVICE_ENV" ]]
 [[ "$(stat -c '%a' "$DAMS_SERVICE_ENV")" =~ ^(400|600)$ ]]
 [[ "$(realpath "$DAMS_SERVICE_ENV")" != "$PROJECT_ROOT/"* ]]
@@ -24,7 +30,7 @@ ready() {
     python3 -c 'import json,sys; h=json.load(sys.stdin); sys.exit(h.get("fixture") is not False or h.get("release") != sys.argv[1])' "$1"
 }
 wait_ready() {
-  for n in {1..20}; do
+  for _ in {1..20}; do
     if ready "$1" 2>/dev/null; then return 0; fi
     sleep 1
   done
@@ -57,7 +63,13 @@ trap finish EXIT
 [[ -z "$old" ]] || bash "$PROJECT_ROOT/scripts/backup.sh"
 # A new directory also makes a same-commit configuration update reversible.
 target="$(mktemp -d "$DAMS_INSTALL/$RELEASE-XXXXXX")"
-(cd "$PROJECT_ROOT/src" && go build -trimpath -o "$target/dams" .)
+if [[ -n "${DAMS_BINARY:-}" ]]; then
+  install -m 700 "$DAMS_BINARY" "$target/dams"
+  printf '%s  %s\n' "$DAMS_BINARY_SHA256" "$target/dams" | sha256sum -c --status
+  printf '%s\n' "$DAMS_RUN_NUMBER" > "$target/run-number"
+else
+  (cd "$PROJECT_ROOT/src" && go build -trimpath -o "$target/dams" .)
+fi
 install -m 600 "$DAMS_SERVICE_ENV" "$target/service.env"
 printf 'RELEASE=%s\n' "$RELEASE" > "$target/version.env"
 sha256sum "$target/dams" > "$run/artifact.sha256"
