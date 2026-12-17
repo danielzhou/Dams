@@ -76,6 +76,8 @@ P5 退出 0，证据 `logs/verify-20261217T164732-07159f7d/run.json`。工作流
 
 [330ad8e 的后端作业](https://github.com/danielzhou/Dams/actions/runs/50113911670/job/154520209920) 在 runner 读取私钥时出现 libcrypto 错误，退出 255，SSH 连接尚未建立。负责人随后更新了专用 Secret。下一轮使用 CI 产出的 Linux 二进制验证传输与启动。平台模型凭据和真实生成仍待验收。P6 的现场结果以服务健康、Pages、实际操作及费用证据为准。部署目录中的原始记录仅保留在受控环境。
 
+[14a0b1d 的构建](https://github.com/danielzhou/Dams/actions/runs/50115383469) 通过。前端包和静态 Linux 二进制均已生成。SSH 通过密钥验证后，旧接收器拒绝新版命令，退出 64。一次性安装七份运维文件，逐个校验 SHA-256，服务器返回 VERIFIED 和 BINARY_RECEIVER_READY。后续应用更新仅传送二进制。启动与 Pages 验收仍以重试结果为准。
+
 # 8. 缺陷记录
 
 [评审记录 §3](code-review.md)中的 R1–R6 已在本轮回归通过。未发现新的可复现本地失败。未验证的上线条件由 G3、G4、G5、G7、G9 跟踪。
