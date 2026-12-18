@@ -51,7 +51,7 @@ def app_config():
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) not in (0o400, 0o600):
         raise RuntimeError(".env 须为本人所有的普通文件，执行 chmod 600 .env 并检查属主")
     keys = {"DAMS_SECRET", "DEEPSEEK_API_KEY", "DAMS_VERIFIED_RATES", "DAMS_EDITS_ENABLED",
-            "KEY_ORIGIN", "BYOK_APPROVED", "QWEN_WORKSPACE"}
+            "KEY_ORIGIN", "BYOK_APPROVED", "QWEN_WORKSPACE", "DAMS_PROJECT_LIMIT", "DAMS_DAILY_ROUNDS"}
     cfg = {}
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line or line.startswith("#"):

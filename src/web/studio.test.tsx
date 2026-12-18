@@ -32,6 +32,8 @@ const a: Artifact = {
 };
 const q = {
   available: 2,
+  projects: {},
+  roundLimit: 10,
   limit: 3,
   resetAt: "",
   used: 1,
@@ -173,14 +175,15 @@ describe("工作区", () => {
     expect(document.querySelector("pre")?.textContent).toContain("hello");
     await click("预览");
     await click("返回首页");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".recent:enabled")).toBeTruthy(),
+    );
     await click("继续上次项目");
     expect(mount).toHaveBeenCalledTimes(2);
     await click("创建其他作品");
     await click("作品集");
     await click("开始创建");
-    await click("取消");
-    await click("开始创建");
-    await click("确认创建");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     await act(pause);
     expect(mount).toHaveBeenCalledTimes(3);
   });
@@ -220,6 +223,8 @@ describe("工作区", () => {
     await type("wait");
     await click("开始创建");
     expect(mount).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("预览启动超时");
+    expect(await restore()).toBeUndefined();
   });
 });
 it("本地原子替换并校验摘要", async () => {
@@ -276,7 +281,9 @@ it("恢复失败后重新创建仍需确认，取消后原记录不变", async (
     line: 0,
     column: 0,
   });
+  q.limit = 1;
   await render();
+  q.limit = 3;
   await click("继续上次项目");
   await type("新项目");
   const before = request.mock.calls.filter(([url]) =>
@@ -344,7 +351,25 @@ it("采用后预览历史与恢复，恢复无需模型", async () => {
   await tryEdit();
   await click("采用此版");
   expect((await restore())!.artifact.title).toBe("新版");
-  await click("上一版");
+  const versions = document.querySelector<HTMLSelectElement>(".tools select")!;
+  expect(versions.disabled).toBe(false);
+  expect(document.querySelector(".rev-nav")?.textContent).not.toContain(
+    "上一版",
+  );
+  async function switchVersion(value: string) {
+    await act(async () => {
+      versions.value = value;
+      versions.dispatchEvent(new Event("change", { bubbles: true }));
+      await pause();
+    });
+  }
+  await switchVersion("previous");
+  expect(document.querySelector(".version-label")?.textContent).toBe(
+    "上一版 V1",
+  );
+  await switchVersion("current");
+  expect(document.querySelector(".version-label")?.textContent).toBe("当前 V2");
+  await switchVersion("previous");
   await click("恢复此版");
   await click("取消");
   expect((await restore())!.artifact.title).toBe("新版");
@@ -368,6 +393,27 @@ it("改版失败留在当前版，可以重试，重复失败不进入候选", a
   await tryEdit();
   expect(document.body.textContent).toContain("未能启动");
   expect((await restore())!.artifact.title).toBe("球局");
+});
+
+it("预览回执已过期时不重发、不误报扣次，保留当前版供对照", async () => {
+  await openSaved();
+  const normal = request.getMockImplementation()!;
+  let receipts = 0;
+  request.mockImplementation(async (url, init) => {
+    if (!url.endsWith("/outcome")) return normal(url, init);
+    receipts++;
+    return new Response(JSON.stringify({ code: "RESERVATION_EXPIRED" }), {
+      status: 409,
+    });
+  });
+  try {
+    await tryEdit();
+    expect(document.body.textContent).toContain("预占已到期，本轮未扣次");
+    expect(receipts).toBe(1);
+    expect((await restore())!.artifact.title).toBe("球局");
+  } finally {
+    request.mockImplementation(normal);
+  }
 });
 
 it("编辑响应晚到时基准已更新，不挂载也不确认扣次", async () => {

@@ -9,6 +9,7 @@ import {
   type Project,
   type Artifact,
   settle,
+  previewError,
   type Settlement,
 } from "./core";
 import { binding, editBase, sourceBytes } from "./versions";
@@ -79,6 +80,7 @@ export async function executeEdit(
   const tags = binding(project);
   const body = {
     projectId: project.projectId,
+    ...(!project.slot ? { legacySlot: true } : {}),
     base: editBase(project),
     sourceApproved: true,
     messages: turn,
@@ -157,11 +159,11 @@ export async function executeEdit(
     }
     if (!provider) {
       events.settlement("pending");
-      void settle(client, id, proof, !!failure)
+      void settle(client, id, proof, failure)
         .then(events.settlement)
         .finally(events.refresh);
     }
-    if (failure) throw Error("PREVIEW_FAILED");
+    if (failure) throw previewError(failure);
     return { artifact: a, layer, attempt };
   }
   throw Error("PREVIEW_FAILED");

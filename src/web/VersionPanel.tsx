@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useLayoutEffect,
@@ -9,7 +10,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
-  History,
+  ChevronDown,
   LoaderCircle,
   Sparkles,
   TriangleAlert,
@@ -26,6 +27,7 @@ import {
   save,
   type Settlement,
   errorText,
+  previewError,
   type Client,
   type Model,
   type Project,
@@ -58,7 +60,7 @@ type Props = {
   onHome: () => void;
   onCommit: (p: Project) => void;
   display: (a: Artifact) => void;
-  label: (v: string) => void;
+  versionSlot: HTMLDivElement | null;
   initialRepaired: boolean;
   initialSettling?: Settlement;
 };
@@ -123,7 +125,7 @@ function Decision({
           <p className="charge">
             {req.provider
               ? "个人密钥 · 费用由你承担，下一步需单次授权。"
-              : "平台额度 · 候选预览成功扣 1 次，放弃不退，采用不再扣次。预算允许时，启动脚本报错可自动修复一次，届时会向同一模型发送候选及报错位置。"}
+              : "平台额度 · 候选预览成功扣本项目 1 轮，放弃不退，采用不再扣次。预算允许时，启动脚本报错可自动修复一次，届时会向同一模型发送候选及报错位置。"}
           </p>
           <p>请确认作品中没有隐私或密钥。取消后不会发送。</p>
         </>
@@ -161,7 +163,7 @@ export function VersionPanel({
   onHome,
   onCommit,
   display,
-  label,
+  versionSlot,
   initialRepaired,
   initialSettling,
 }: Props) {
@@ -213,18 +215,7 @@ export function VersionPanel({
             !!overlay.current && item !== overlay.current && !showCurrent;
       }
     }
-    label(
-      (showCurrent
-        ? "当前"
-        : candidate
-          ? "候选"
-          : history
-            ? "上一版"
-            : "当前") +
-        " V" +
-        version.number,
-    );
-  }, [frame, label, version.number, candidate, history, showCurrent]);
+  }, [frame, version.number, candidate, history, showCurrent]);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [version.versionId, progress, turn.length, pair, error]);
@@ -278,7 +269,7 @@ export function VersionPanel({
         ctrl,
       );
       ctrl.signal.throwIfAborted();
-      if (failure) throw Error("PREVIEW_FAILED");
+      if (failure) throw previewError(failure);
       overlay.current = layer;
       setHistory(true);
       display(h.previous.artifact);
@@ -322,7 +313,7 @@ export function VersionPanel({
     if (!access.catalog.editsAvailable || !writable.current)
       throw Error("EDITS_DISABLED");
     if (req) {
-      const reason = channelError(access, req.provider);
+      const reason = channelError(access, req.provider, req.project);
       if (reason) throw Error(reason);
     }
   }
@@ -452,6 +443,18 @@ export function VersionPanel({
       setSaving(false);
     }
   }
+  const shown = showCurrent
+    ? "current"
+    : candidate
+      ? "candidate"
+      : history
+        ? "previous"
+        : "current";
+  const other = candidate?.version ?? h.previous;
+  const caption =
+    (shown === "current" ? "当前" : shown === "candidate" ? "候选" : "上一版") +
+    " V" +
+    version.number;
   const decide = () => {
     const dialog = choice;
     setChoice(undefined);
@@ -461,6 +464,41 @@ export function VersionPanel({
   };
   return (
     <>
+      {versionSlot &&
+        createPortal(
+          <label className="version-switch">
+            <span className="version-label" aria-hidden="true">
+              {caption}
+            </span>
+            <ChevronDown aria-hidden="true" size={14} />
+            <select
+              aria-label="切换版本"
+              value={shown}
+              disabled={
+                !other || saving || !!progress || !!turn.length || !!choice
+              }
+              onChange={(e) => {
+                const target = e.currentTarget.value;
+                if (target === shown) return;
+                if (candidate) toggle();
+                else if (target === "current") reset();
+                else if (history) toggle();
+                else void viewHistory();
+              }}
+            >
+              <option value="current">
+                当前 V{h.current.number} · {h.current.artifact.title}
+              </option>
+              {other && (
+                <option value={candidate ? "candidate" : "previous"}>
+                  {candidate ? "候选" : "上一版"} V{other.number} ·{" "}
+                  {other.artifact.title}
+                </option>
+              )}
+            </select>
+          </label>,
+          versionSlot,
+        )}
       <div className="rev-nav">
         <button
           className="back"
@@ -470,16 +508,6 @@ export function VersionPanel({
           <ArrowLeft size={16} />
           返回首页
         </button>
-        {!viewing && (
-          <button
-            className="back"
-            onClick={viewHistory}
-            disabled={!h.previous || !!progress || !!turn.length}
-          >
-            <History size={16} />
-            上一版
-          </button>
-        )}
       </div>
       <div className="conversation" ref={log}>
         {version.truncated && <small>仅保留最近 20 轮对话</small>}
@@ -499,6 +527,7 @@ export function VersionPanel({
             <Check size={16} />
             {notice || "已保存在此浏览器"}
             {initialSettling === "pending" && " · 额度待确认"}
+            {initialSettling === "expired" && " · 预占已到期，本轮未扣次"}
             {initialSettling === "unknown" && " · 无法确认是否扣次"}
           </div>
         )}
@@ -549,10 +578,12 @@ export function VersionPanel({
               : candidate?.personal
                 ? "临时候选 · 个人模型已调用"
                 : settlement === "confirmed"
-                  ? "预览已扣 1 次 · 放弃不退"
-                  : settlement === "unknown"
-                    ? "临时候选 · 暂无法确认是否扣次"
-                    : "临时候选 · 额度待确认"}
+                  ? "预览已扣 1 轮 · 放弃不退"
+                  : settlement === "expired"
+                    ? "预占已到期，本轮未扣次"
+                    : settlement === "unknown"
+                      ? "临时候选 · 暂无法确认是否扣次"
+                      : "临时候选 · 额度待确认"}
           </p>
           {!canEdit && !h.damaged && (
             <button className="back" onClick={() => void refresh()}>

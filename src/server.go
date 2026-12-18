@@ -19,6 +19,7 @@ import (
 )
 
 type config struct {
+	Limits                                          quotaLimits
 	Origin, KeyOrigin, Secret, PlatformKey, Release string
 	Models                                          []model
 	Demo, DisableEdits                              bool
@@ -41,6 +42,9 @@ type server struct {
 }
 
 func newServer(cfg config, l *ledger, p provider) *server {
+	if cfg.Limits.Projects > 0 && cfg.Limits.Rounds > 0 {
+		l.limits = cfg.Limits
+	}
 	return &server{config: cfg, ledger: l, engine: p, slots: make(chan struct{}, 4), cache: make(map[string]cacheItem), pairs: make(map[string]grant)}
 }
 func (s *server) digest(label, value string) string {
@@ -71,8 +75,9 @@ func bearer(r *http.Request) string {
 }
 
 var codes = map[fault]int{
+	"PROJECT_LIMIT": 429, "ROUND_LIMIT": 429,
 	bad: 400, "CONSENT_REQUIRED": 403, "EDITS_DISABLED": 403, "BASE_MISMATCH": 409, "ORIGIN_DENIED": 403, "SESSION_EXPIRED": 401, "LIMIT": 413, "PROVIDER_DISABLED": 403,
-	"DUPLICATE": 409, "KEY_CONFLICT": 409, "STALE_ATTEMPT": 409, "IN_PROGRESS": 409, "RESULT_UNAVAILABLE": 409,
+	"DUPLICATE": 409, "KEY_CONFLICT": 409, "STALE_ATTEMPT": 409, "RESERVATION_EXPIRED": 409, "IN_PROGRESS": 409, "RESULT_UNAVAILABLE": 409,
 	"INTENT_EXPIRED": 410, "GENERATION_REFUSED": 422, "PROVIDER_AUTH_FAILED": 422,
 	"RATE_LIMITED": 429, "BUDGET_EXHAUSTED": 429, "PERSONAL_QUOTA_EXHAUSTED": 429,
 	invalid: 502, offline: 503, "MODEL_TIMEOUT": 504,
@@ -257,6 +262,8 @@ func (s *server) parse(sub string, r *http.Request, payer string) (task, input, 
 		return t, in, err
 	}
 	t.binding = base
+	t.QuotaProject = in.Project
+	t.LegacySlot = in.LegacySlot
 	if payer == "platform" {
 		if in.Model != "" || in.Provider != "" {
 			return t, in, bad
@@ -391,6 +398,15 @@ func (s *server) report(sub string, r *http.Request) (any, error) {
 	id := r.PathValue("id")
 	if e := s.outcome(sub, id, v); e != nil {
 		return nil, e
+	}
+	if v.Result == "failed" {
+		// Never log arbitrary frame data, script text or exceptions.
+		switch v.Category {
+		case "Empty", "Timeout", "BackgroundTimeout", "Navigation", "PolicyError", "SyntaxError", "ReferenceError", "TypeError":
+		default:
+			v.Category = "RuntimeError"
+		}
+		slog.Warn("preview_failed", "id", id, "attempt", v.Attempt, "category", v.Category)
 	}
 	s.mu.Lock()
 	if item, ok := s.cache[sub+id]; ok {

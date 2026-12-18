@@ -10,30 +10,43 @@ import (
 )
 
 const (
-	personalLimit = 3
-	callsLimit    = 100
-	budget        = 1_000_000 // 微美元
+	callsLimit = 100
+	budget     = 1_000_000 // 微美元
 )
 
 var china = time.FixedZone("CST", 8*3600)
 
+type quotaLimits struct{ Projects, Rounds int }
+
+func defaultLimits() quotaLimits { return quotaLimits{Projects: 3, Rounds: 10} }
+
 type ledger struct {
-	db    *sql.DB
-	clock func() time.Time
+	limits quotaLimits
+	db     *sql.DB
+	clock  func() time.Time
 }
 type task struct {
+	QuotaProject string
+	LegacySlot   bool
 	binding
 	Subject, ID, Digest, Payer, Provider, Model, Day, State, Artifact, Hash string
 	Attempt                                                                 int
 	Expires                                                                 int64
 }
+type projectUsage struct {
+	Used      int `json:"used"`
+	Reserved  int `json:"reserved"`
+	Available int `json:"available"`
+}
 type quota struct {
-	Limit     int       `json:"limit"`
-	Used      int       `json:"used"`
-	Reserved  int       `json:"reserved"`
-	Available int       `json:"available"`
-	ResetAt   time.Time `json:"resetAt"`
-	Platform  bool      `json:"platformAvailable"`
+	RoundLimit int                     `json:"roundLimit"`
+	Projects   map[string]projectUsage `json:"projects"`
+	Limit      int                     `json:"limit"`
+	Used       int                     `json:"used"`
+	Reserved   int                     `json:"reserved"`
+	Available  int                     `json:"available"`
+	ResetAt    time.Time               `json:"resetAt"`
+	Platform   bool                    `json:"platformAvailable"`
 }
 
 const schema = `
@@ -42,6 +55,8 @@ CREATE TABLE IF NOT EXISTS requests (
  subject TEXT, id TEXT, digest TEXT, payer TEXT, provider TEXT, model TEXT,
  day TEXT, state TEXT, attempt INTEGER, artifact TEXT DEFAULT '', hash TEXT DEFAULT '',
  expires INTEGER, PRIMARY KEY(subject,id));
+CREATE TABLE IF NOT EXISTS request_projects (
+ subject TEXT NOT NULL, id TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY(subject,id));
 CREATE TABLE IF NOT EXISTS edit_bases(
  subject TEXT,id TEXT,project TEXT NOT NULL,version TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(subject,id));
 CREATE INDEX IF NOT EXISTS user_day ON requests(subject,day,payer,state);
@@ -65,7 +80,7 @@ func openLedger(path string, clock func() time.Time) (*ledger, error) {
 		db.Close()
 		return nil, err
 	}
-	return &ledger{db, clock}, nil
+	return &ledger{db: db, clock: clock, limits: defaultLimits()}, nil
 }
 func (l *ledger) write(fn func(*sql.Tx, time.Time) error) error {
 	tx, e := l.db.Begin()
@@ -90,6 +105,7 @@ func (l *ledger) clean() error {
 			val any
 		}{
 			{"DELETE FROM attempts WHERE day<?", cutoff.Format(time.DateOnly)},
+			{"DELETE FROM request_projects WHERE (subject,id) IN (SELECT subject,id FROM requests WHERE expires<?)", cutoff.Unix()},
 			{"DELETE FROM edit_bases WHERE (subject,id) IN (SELECT subject,id FROM requests WHERE expires<?)", cutoff.Unix()},
 			{"DELETE FROM requests WHERE expires<?", cutoff.Unix()},
 			{"DELETE FROM limits WHERE bucket<?", now.Unix()/60 - 2},
@@ -120,18 +136,70 @@ func changed(r sql.Result, e error, code string) error {
 	return nil
 }
 
-func account(tx *sql.Tx, sub string, now time.Time) (quota, error) {
-	q := quota{Limit: personalLimit, ResetAt: time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, china)}
-	// 请求行就是个人账。状态迁移与配额统计共用同一个事务，避免两份计数漂移。
-	e := tx.QueryRow(`SELECT count(*) FILTER(WHERE state='committed'),
- count(*) FILTER(WHERE state IN ('running','repairing','awaiting_mount'))
- FROM requests WHERE subject=? AND day=? AND payer='platform'`, sub, now.Format(time.DateOnly)).Scan(&q.Used, &q.Reserved)
+// One project occupies one place even with multiple pending requests. The
+// per-project counter charges a round only when its first preview mounts.
+func (l *ledger) account(tx *sql.Tx, sub string, now time.Time) (quota, error) {
+	q := quota{Limit: l.limits.Projects, RoundLimit: l.limits.Rounds, Projects: make(map[string]projectUsage),
+		ResetAt: time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, china)}
+	rows, e := tx.Query(`SELECT coalesce(p.project,''),count(*) FILTER(WHERE state='committed'),
+ count(*) FILTER(WHERE state!='committed')
+ FROM requests r LEFT JOIN request_projects p USING(subject,id)
+ WHERE subject=? AND day=? AND payer='platform' AND state IN ('committed','running','repairing','awaiting_mount')
+ GROUP BY coalesce(p.project,'')`, sub, now.Format(time.DateOnly))
 	if e != nil {
 		return q, e
 	}
-	q.Available = q.Limit - q.Used - q.Reserved
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var usage projectUsage
+		if err := rows.Scan(&id, &usage.Used, &usage.Reserved); err != nil {
+			return q, err
+		}
+		usage.Available = max(0, q.RoundLimit-usage.Used-usage.Reserved)
+		q.Projects[id] = usage
+		if usage.Used > 0 {
+			q.Used++
+		} else {
+			q.Reserved++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return q, err
+	}
+	q.Available = max(0, q.Limit-q.Used-q.Reserved)
 	q.Platform, e = affordable(tx, now, platformHold)
 	return q, e
+}
+
+// Older releases only retained one browser snapshot and did not record its
+// project on creation. Only the original storage slot can inherit those rows.
+func (l *ledger) reserveProject(tx *sql.Tx, t task, now time.Time) error {
+	project := t.QuotaProject
+	if project == "" {
+		project = t.ID
+	}
+	if t.LegacySlot {
+		// The transaction attaches only unassigned rows of this browser and day.
+		// Once mapped, retries and other tabs cannot move them to another project.
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO request_projects(subject,id,project)
+ SELECT subject,id,? FROM requests WHERE subject=? AND day=? AND payer='platform'`, project, t.Subject, now.Format(time.DateOnly)); err != nil {
+			return err
+		}
+	}
+	q, err := l.account(tx, t.Subject, now)
+	if err != nil {
+		return err
+	}
+	if usage, ok := q.Projects[project]; ok {
+		if usage.Available <= 0 {
+			return fault("ROUND_LIMIT")
+		}
+	} else if q.Available <= 0 {
+		return fault("PROJECT_LIMIT")
+	}
+	_, err = tx.Exec("INSERT INTO request_projects(subject,id,project) VALUES(?,?,?)", t.Subject, t.ID, project)
+	return err
 }
 func affordable(tx *sql.Tx, now time.Time, bound int) (bool, error) {
 	var ok bool
@@ -141,7 +209,7 @@ func affordable(tx *sql.Tx, now time.Time, bound int) (bool, error) {
 	return bound > 0 && ok, e
 }
 func (l *ledger) balance(sub string) (q quota, e error) {
-	e = l.write(func(tx *sql.Tx, now time.Time) error { var err error; q, err = account(tx, sub, now); return err })
+	e = l.write(func(tx *sql.Tx, now time.Time) error { var err error; q, err = l.account(tx, sub, now); return err })
 	return
 }
 
@@ -180,12 +248,8 @@ func (l *ledger) begin(t task, bound int) error {
 		}
 		state := "pairing"
 		if t.Payer == "platform" {
-			q, e := account(tx, t.Subject, now)
-			if e != nil {
+			if e = l.reserveProject(tx, t, now); e != nil {
 				return e
-			}
-			if q.Available <= 0 {
-				return fault("PERSONAL_QUOTA_EXHAUSTED")
 			}
 			if e = hold(tx, t, now, bound); e != nil {
 				return e
@@ -231,6 +295,10 @@ func (l *ledger) outcome(sub, id string, v evidence) error {
 		}
 		if !v.matches(t) {
 			return fault("STALE_ATTEMPT")
+		}
+		// Only a matching receipt can establish that the hold expired unpaid.
+		if t.State == "expired" {
+			return fault("RESERVATION_EXPIRED")
 		}
 		if t.State == state {
 			return nil

@@ -20,7 +20,7 @@ export async function checkEditAcceptance(page) {
       .locator(".version-label")
       .filter({ hasText: candidate })
       .waitFor({ timeout: 220000 });
-    await page.getByText("预览已扣 1 次", { exact: false }).waitFor();
+    await page.getByText("预览已扣 1 轮", { exact: false }).waitFor();
   };
   const reopen = async (version) => {
     await page.reload();
@@ -52,7 +52,9 @@ export async function checkEditAcceptance(page) {
     await click("放弃候选");
     await click("确认放弃");
     await waitLabel("当前 V2");
-    await click("上一版");
+    await page
+      .getByRole("combobox", { name: "切换版本" })
+      .selectOption("previous");
     await waitLabel("上一版 V1");
     await click("恢复此版");
     await click("确认恢复");

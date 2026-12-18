@@ -21,6 +21,26 @@ func validOrigin(raw string) bool {
 	return e == nil && u.Host != "" && u.User == nil && raw == u.Scheme+"://"+u.Host &&
 		(u.Scheme == "https" || u.Scheme == "http" && u.Hostname() == "127.0.0.1")
 }
+func readLimits() (quotaLimits, error) {
+	limits := defaultLimits()
+	for _, field := range []struct {
+		name   string
+		target *int
+		max    int
+	}{
+		{"DAMS_PROJECT_LIMIT", &limits.Projects, 100},
+		{"DAMS_DAILY_ROUNDS", &limits.Rounds, 10000},
+	} {
+		if raw, ok := os.LookupEnv(field.name); ok {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 || n > field.max {
+				return limits, errors.New(field.name + " must be 1.." + strconv.Itoa(field.max))
+			}
+			*field.target = n
+		}
+	}
+	return limits, nil
+}
 func fromEnv() (config, error) {
 	cfg := config{Origin: os.Getenv("STUDIO_ORIGIN"), Secret: os.Getenv("DAMS_SECRET"), Release: os.Getenv("RELEASE"), KeyOrigin: os.Getenv("KEY_ORIGIN")}
 	if !validOrigin(cfg.Origin) {
@@ -51,6 +71,11 @@ func fromEnv() (config, error) {
 	}
 	if cfg.KeyOrigin == "" && os.Getenv("BYOK_APPROVED") != "" {
 		return cfg, errors.New("KEY_ORIGIN required for BYOK_APPROVED")
+	}
+	var err error
+	cfg.Limits, err = readLimits()
+	if err != nil {
+		return cfg, err
 	}
 	return withProviders(cfg)
 }

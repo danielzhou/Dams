@@ -231,7 +231,7 @@ func TestAdmissionRaces(t *testing.T) {
 					e := s.begin(task{Subject: "a", Payer: "platform", ID: rid()}, tc.bound)
 					if e == nil {
 						ok.Add(1)
-					} else if e != fault("PERSONAL_QUOTA_EXHAUSTED") && e != fault("BUDGET_EXHAUSTED") {
+					} else if e != fault("PROJECT_LIMIT") && e != fault("BUDGET_EXHAUSTED") {
 						t.Errorf("admission %v", e)
 					}
 				}()

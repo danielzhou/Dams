@@ -179,9 +179,18 @@ export async function checkSudoku(page, fixture) {
     await page.route(quota, async (r) => {
       if (r.request().method() !== "GET") return r.continue();
       const response = await r.fetch();
+      const data = await response.json();
       return r.fulfill({
         response,
-        json: { ...(await response.json()), available: 0 },
+        json: {
+          ...data,
+          projects: Object.fromEntries(
+            Object.entries(data.projects).map(([k, v]) => [
+              k,
+              { ...v, available: 0 },
+            ]),
+          ),
+        },
       });
     });
     await click("同意并发送");
@@ -190,7 +199,7 @@ export async function checkSudoku(page, fixture) {
     assert.equal(sent, 0);
     await page.unroute(quota);
     await page.locator(".quota").click();
-    await page.getByText("今日剩余 2", { exact: false }).first().waitFor();
+    await page.getByText("今日剩余 9", { exact: false }).first().waitFor();
   }
   await page
     .getByRole("textbox")
@@ -258,19 +267,30 @@ export async function checkSudoku(page, fixture) {
   await label("当前 V2").waitFor();
   await reopen("当前 V2");
   await heading().waitFor();
+  if (fixture) {
+    await page.locator(".quota").filter({ hasText: "8 / 10" }).waitFor();
+    assert.equal(await page.locator(".rev-nav").getByText("上一版").count(), 0);
+    await page.screenshot({
+      path: process.env.DAMS_EVIDENCE + "/sudoku-versions.png",
+    });
+  }
   assert.deepEqual(await play(page, frame()), original, "改标题不得改变题面");
   if (fixture) {
     await page.route(endpoint, (r) => r.abort());
     await reopen("当前 V2");
     await btn("刷新状态").waitFor();
     assert.equal(await btn("修改").count(), 0);
-    await click("上一版");
+    await page
+      .getByRole("combobox", { name: "切换版本" })
+      .selectOption("previous");
     await label("上一版 V1").waitFor();
     assert(await btn("恢复此版").isDisabled());
     await page.unroute(endpoint);
     await click("当前只读，刷新状态");
   } else {
-    await click("上一版");
+    await page
+      .getByRole("combobox", { name: "切换版本" })
+      .selectOption("previous");
     await label("上一版 V1").waitFor();
   }
   await click("恢复此版");

@@ -33,7 +33,13 @@ func TestMountExpiry(t *testing.T) {
 	id := rid()
 	old := call(t, h, s.Origin, "/v1/generations", a, id, createInput("site"), 200)
 	*now = now.Add(181 * time.Second)
-	call(t, h, s.Origin, "/v1/generations/"+id+"/outcome", a, "", proof(old), 409)
+	path := "/v1/generations/" + id + "/outcome"
+	wrong := proof(old)
+	wrong.Hash = "mismatch"
+	check(t, call(t, h, s.Origin, path, a, "", wrong, 409)["code"] == "STALE_ATTEMPT")
+	for range 2 {
+		check(t, call(t, h, s.Origin, path, a, "", proof(old), 409)["code"] == "RESERVATION_EXPIRED")
+	}
 	q := call(t, h, s.Origin, "/v1/quota", a, "", nil, 200)
 	check(t, q["available"] == float64(3))
 }
@@ -220,4 +226,22 @@ func TestFreshIdentityCannotErasePlatformSpend(t *testing.T) {
 	var cost int
 	must(t, s.db.QueryRow("SELECT sum(actual) FROM attempts").Scan(&cost))
 	check(t, cost == 500)
+}
+
+func TestPreviewFailureLog(t *testing.T) {
+	var log bytes.Buffer
+	logger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+	defer slog.SetDefault(logger)
+	s, _, _ := newTest(t)
+	h, auth := s.api(), token(t, s)
+	marker := random(32)
+	for _, category := range []string{"Timeout", marker} {
+		id := rid()
+		v := proof(call(t, h, s.Origin, "/v1/generations", auth, id, createInput("任务看板"), 200))
+		v.Result, v.Category = "failed", category
+		q := call(t, h, s.Origin, "/v1/generations/"+id+"/outcome", auth, "", v, 200)
+		check(t, q["reserved"] == float64(0) && q["used"] == float64(0))
+	}
+	check(t, strings.Contains(log.String(), `"category":"Timeout"`) && strings.Contains(log.String(), `"category":"RuntimeError"`) && !strings.Contains(log.String(), marker))
 }

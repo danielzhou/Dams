@@ -73,7 +73,11 @@ try {
   );
   await page.goto(entry);
   const balance = await (await quota).json();
-  if (!balance.platformAvailable || balance.available < 2)
+  if (
+    !balance.platformAvailable ||
+    balance.available < 1 ||
+    balance.roundLimit < 2
+  )
     throw Error("平台未启用或可用额度不足两次。");
 
   stage = "数独创建、填数、改标题、采用、刷新与恢复";

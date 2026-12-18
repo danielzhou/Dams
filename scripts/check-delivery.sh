@@ -79,6 +79,8 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
         env = {"PATH": os.environ["PATH"]}
         for filename in (root / ".env", current / "version.env"):
             env.update(line.split("=", 1) for line in filename.read_text().splitlines())
+        if enabled=="1":
+            env.update(DAMS_PROJECT_LIMIT="2", DAMS_DAILY_ROUNDS="7")
         invalid = dict(env, DAMS_VERIFIED_RATES="1", DEEPSEEK_API_KEY="")
         rejected = subprocess.run([current / "dams","--check-config"], env=invalid, cwd=root,
                                   timeout=5, capture_output=True, text=True)
@@ -124,7 +126,9 @@ with tempfile.TemporaryDirectory(prefix="dams-delivery-") as temp:
             if not credential:
                 credential = request("/v1/identities")["credential"]
             session = request("/v1/sessions", credential)
-            if session["quota"]["available"] != 3 or session["quota"]["platformAvailable"]:
+            expected=(2,7) if enabled=="1" else (3,10)
+            quota=session["quota"]
+            if (quota["available"],quota["roundLimit"]) != expected or quota["platformAvailable"]:
                 sys.exit("Unexpected quota or paid model availability")
             headers = {"Origin": origin, "Authorization": "Bearer " + session["token"]}
             with opener.open(urllib.request.Request(url+"/v1/providers", headers=headers),timeout=2) as reply:

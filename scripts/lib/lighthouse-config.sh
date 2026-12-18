@@ -39,7 +39,7 @@ dams_current_db() {
 # A subshell keeps service credentials out of later deployment steps.
 dams_check_runtime() (
   local names=(STUDIO_ORIGIN APP_PORT DAMS_DB DAMS_SECRET DEEPSEEK_API_KEY
-    DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE)
+    DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE DAMS_PROJECT_LIMIT DAMS_DAILY_ROUNDS)
   unset "${names[@]}"
   dams_load_env "$2" "${names[@]}" || exit 1
   export "${names[@]}"
@@ -59,12 +59,12 @@ dams_validate_service() {
   local active_db
   # dams_load_env assigns these locals by name to keep keys scoped to this check.
   # shellcheck disable=SC2034
-  local DAMS_SECRET="" DEEPSEEK_API_KEY DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE
+  local DAMS_SECRET="" DEEPSEEK_API_KEY DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE DAMS_PROJECT_LIMIT DAMS_DAILY_ROUNDS
   unset STUDIO_ORIGIN APP_PORT DAMS_DB
   dams_check_override
   dams_private_file "$DAMS_SERVICE_ENV"
   dams_load_env "$DAMS_SERVICE_ENV" STUDIO_ORIGIN APP_PORT DAMS_DB DAMS_SECRET DEEPSEEK_API_KEY \
-    DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE
+    DAMS_VERIFIED_RATES DAMS_EDITS_ENABLED KEY_ORIGIN BYOK_APPROVED QWEN_WORKSPACE DAMS_PROJECT_LIMIT DAMS_DAILY_ROUNDS
   [[ "${STUDIO_ORIGIN:-}" =~ ^https://[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || fail '请核对 STUDIO_ORIGIN。'
   [[ "${APP_PORT:-}" =~ ^(8080|18087)$ ]] || fail '请检查 APP_PORT。'
   [[ "${DAMS_DB:-}" == /* && -w "$(dirname "$DAMS_DB")" ]] || fail '请检查 DAMS_DB。'

@@ -111,33 +111,59 @@ export async function mount(
       nonce +
       "'";
     let sent = false,
-      settled = false;
-    function destroy() {
-      clearTimeout(timer);
+      settled = false,
+      ready = false;
+    // Browsers may suspend animation frames while hidden. Only visible time
+    // counts towards startup. The server independently expires reservations.
+    let remaining = 5000;
+    let visibleSince: number | undefined;
+    let timer: number | undefined;
+    function cleanup() {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      signal.removeEventListener("abort", cancel);
       channel.port1.close();
-      frame.remove();
     }
     function finish(failure: Failure | null) {
-      clearTimeout(timer);
-      if (failure) destroy();
       if (settled) return;
       settled = true;
+      cleanup();
+      if (failure) frame.remove();
       resolve(failure);
     }
-    const stop = () => finish({ category: "Timeout", line: 0, column: 0 });
-    const timer = setTimeout(stop, 5000);
-    signal.addEventListener(
-      "abort",
-      () => {
-        destroy();
-        reject(Error("CANCELLED"));
-      },
-      { once: true },
-    );
+    function cancel() {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      frame.remove();
+      reject(Error("CANCELLED"));
+    }
+    function resume() {
+      if (settled) return;
+      window.clearTimeout(timer);
+      const now = performance.now();
+      if (visibleSince !== undefined) remaining -= now - visibleSince;
+      visibleSince = undefined;
+      if (document.hidden) return;
+      if (ready) {
+        finish(null);
+        return;
+      }
+      if (remaining <= 0) {
+        finish({ category: "Timeout", line: 0, column: 0 });
+        return;
+      }
+      visibleSince = now;
+      timer = window.setTimeout(resume, remaining);
+      if (!frame.isConnected) container.replaceChildren(frame);
+    }
+    document.addEventListener("visibilitychange", resume);
+    signal.addEventListener("abort", cancel, { once: true });
     channel.port1.onmessage = (e) => {
       if (!frame.isConnected || signal.aborted || settled) return;
       if (e.data?.ready === true) {
-        finish(null);
+        ready = true;
+        resume();
         return;
       }
       const { category, line, column } = e.data;
@@ -149,9 +175,11 @@ export async function mount(
     };
     frame.onload = () => {
       if (sent) {
-        stop();
+        frame.remove();
+        finish({ category: "Navigation", line: 0, column: 0 });
         return;
       }
+      if (settled) return;
       sent = true;
       frame.contentWindow?.postMessage(
         { html: a.html, css: a.css, js: a.js },
@@ -167,6 +195,6 @@ export async function mount(
       '">(' +
       bootstrap.toString() +
       ")()<\/script></body></html>";
-    container.replaceChildren(frame);
+    resume();
   });
 }

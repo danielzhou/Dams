@@ -115,11 +115,13 @@ export function transition(p: Project, candidate?: Candidate): Project {
     throw Error("STORE_CONFLICT");
   const target = candidate?.version ?? h.previous;
   if (!target) throw Error("NO_HISTORY");
-  return pack(p.projectId, crypto.randomUUID(), Date.now(), {
+  const next = pack(p.projectId, crypto.randomUUID(), Date.now(), {
     current: target,
     previous: h.current,
     nextNumber: h.nextNumber + (candidate ? 1 : 0),
   });
+  if (p.slot) next.slot = p.slot;
+  return next;
 }
 
 const marker = "dams.pending-edit";

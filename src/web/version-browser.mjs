@@ -32,7 +32,7 @@ export async function checkVersions(browser, page, out) {
     if (r.url().endsWith("/key-intents/edits")) byok.push(r.postDataJSON());
   });
   await page.goto(entry);
-  await wait("今日剩余 3");
+  await wait("项目 0 / 3");
   await click("俱乐部网站");
   await click("开始创建");
   await wait("当前 V1");
@@ -43,7 +43,7 @@ export async function checkVersions(browser, page, out) {
   await click("修改");
   await click("同意并发送");
   await wait("候选 V2");
-  await wait("预览已扣 1 次");
+  await wait("预览已扣 1 轮");
   assert.equal(requests.length, 1);
   assert.equal(requests[0].messages.length, 1);
   assert.equal(requests[0].sourceApproved, true);
@@ -87,11 +87,13 @@ export async function checkVersions(browser, page, out) {
   await edit("把背景换成白色");
   await click("同意并发送");
   await wait("候选 V3");
-  await wait("今日剩余 0");
+  await wait("今日剩余 7");
   assert.equal(requests.length, 2);
   await click("采用此版");
   await wait("已采用 V3");
-  await click("上一版");
+  await page
+    .getByRole("combobox", { name: "切换版本" })
+    .selectOption("previous");
   await wait("上一版 V2");
   await click("恢复此版");
   await click("取消");
@@ -130,7 +132,7 @@ export async function checkVersions(browser, page, out) {
   await click("放弃候选");
   await click("确认放弃");
   await wait("当前 V2");
-  await wait("今日剩余 0");
+  await wait("今日剩余 7");
   assert.equal(await view().locator("section button").count(), 3);
   assert.equal(requests.length, 2);
   await keys.close();
@@ -147,11 +149,13 @@ export async function checkVersions(browser, page, out) {
     });
   });
   await page.goto(entry);
-  await wait("今日剩余");
+  await wait("项目 1 / 3");
   await page.locator(".recent").click();
   await wait("当前 V2");
   assert.equal(await btn("修改").count(), 0);
-  await click("上一版");
+  await page
+    .getByRole("combobox", { name: "切换版本" })
+    .selectOption("previous");
   await wait("上一版 V3");
   assert.equal(await btn("恢复此版").isDisabled(), true);
   await click("关闭历史");
@@ -159,7 +163,9 @@ export async function checkVersions(browser, page, out) {
   await page.goto(entry);
   await page.locator(".recent").click();
   await wait("当前 V2");
-  await click("上一版");
+  await page
+    .getByRole("combobox", { name: "切换版本" })
+    .selectOption("previous");
   await wait("上一版 V3");
   assert.equal(await btn("恢复此版").isEnabled(), true);
   assert.equal(requests.length, 2);
@@ -185,7 +191,7 @@ export async function checkEditFailures(page) {
   await click("阅读计划");
   await click("开始创建");
   await wait("当前 V1");
-  await wait("今日剩余 2");
+  await wait("今日剩余 9");
   let releaseEdit;
   const holdEdit = new Promise((resolve) => {
     releaseEdit = resolve;
@@ -214,7 +220,7 @@ export async function checkEditFailures(page) {
   await wait("模型响应超时");
   assert.equal(edits.length, 1);
   assert.equal(await page.getByRole("textbox").inputValue(), "timeout");
-  await wait("今日剩余 2");
+  await wait("今日剩余 9");
   await page.unroute("**/v1/edits");
 
   const outcomes = [];
@@ -235,7 +241,7 @@ export async function checkEditFailures(page) {
       .evaluate((body) => getComputedStyle(body).backgroundColor);
   assert.equal(await bodyColor(), "rgb(216, 235, 255)");
   await wait("暂无法确认是否扣次");
-  await wait("今日剩余 1");
+  await wait("今日剩余 8");
   await page.locator('.quota[title*="已用 2 · 预占 0"]').waitFor();
   assert.equal(edits.length, 2);
   assert.notEqual(
@@ -249,7 +255,7 @@ export async function checkEditFailures(page) {
   await click("确认放弃");
   await wait("当前 V1");
   assert.notEqual(await bodyColor(), "rgb(216, 235, 255)");
-  await wait("今日剩余 1");
+  await wait("今日剩余 8");
   const reading = page.frameLocator("iframe");
   await reading.getByPlaceholder("总页数").fill("96");
   await reading.getByPlaceholder("每日页数").fill("16");
@@ -258,13 +264,13 @@ export async function checkEditFailures(page) {
   await page.unroute("**/v1/generations/*/outcome");
   await edit("只改标题");
   await wait("候选 V2");
-  await wait("预览已扣 1 次");
+  await wait("预览已扣 1 轮");
   assert.deepEqual(edits[1].postDataJSON().base, edits[2].postDataJSON().base);
   await page.reload();
   await wait("上次修改未应用");
   await page.locator(".recent").click();
   await wait("当前 V1");
-  await wait("今日剩余 0");
+  await wait("今日剩余 7");
   console.log(
     "PASS: single in-flight edit, model timeout and retry, two lost receipts charge once, discard and unsaved reload.",
   );
@@ -274,6 +280,14 @@ export async function checkReplacement(page) {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   const wait = (s) => page.getByText(s, { exact: false }).first().waitFor();
+  await page.route("**/v1/quota", async (r) => {
+    if (r.request().method() !== "GET") return r.continue();
+    const response = await r.fetch();
+    return r.fulfill({
+      response,
+      json: { ...(await response.json()), limit: 1 },
+    });
+  });
   await page.goto(entry);
   await click("俱乐部网站");
   await click("开始创建");
@@ -284,7 +298,7 @@ export async function checkReplacement(page) {
   await wait("候选 V2");
   await click("采用此版");
   await wait("已采用 V2");
-  await wait("今日剩余 1");
+  await wait("今日剩余 8");
   await click("返回首页");
   await click("任务看板");
   await click("开始创建");
@@ -299,6 +313,9 @@ export async function checkReplacement(page) {
       : route.continue(),
   );
   await click("开始创建");
+  await page
+    .getByRole("combobox", { name: "要替换的项目" })
+    .selectOption({ index: 1 });
   await click("确认创建");
   await wait("模型响应超时");
   await page.unroute("**/v1/generations");
@@ -308,6 +325,9 @@ export async function checkReplacement(page) {
   await click("返回首页");
   await click("任务看板");
   await click("开始创建");
+  await page
+    .getByRole("combobox", { name: "要替换的项目" })
+    .selectOption({ index: 1 });
   await click("确认创建");
   await wait("当前 V1");
   await page
@@ -315,9 +335,7 @@ export async function checkReplacement(page) {
     .getByRole("heading", { name: "任务看板" })
     .waitFor();
   assert.equal(
-    await page
-      .getByRole("button", { name: "上一版", exact: true })
-      .isDisabled(),
+    await page.getByRole("combobox", { name: "切换版本" }).isDisabled(),
     true,
   );
   assert(
@@ -325,5 +343,60 @@ export async function checkReplacement(page) {
   );
   console.log(
     "PASS: replacement cancellation and failed generation preserve B history; successful creation starts a clean V1.",
+  );
+}
+
+export async function checkProjects(page, out) {
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const cards = page.locator(".projects .recent");
+  const quota = page.locator(".quota");
+  const input = page.getByRole("textbox");
+  const create = async (text) => {
+    await input.fill(text);
+    await click("开始创建");
+    await page
+      .locator(".version-label")
+      .filter({ hasText: "当前 V1" })
+      .waitFor();
+    await quota.filter({ hasText: "9 / 10" }).waitFor();
+    await click("返回首页");
+  };
+  const ids = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/generations"))
+      ids.push(r.postDataJSON().projectId);
+  });
+  await page.goto(entry);
+  await create("给我写个简单的数独吧，最简单的demo我看下。");
+  await create("任务看板");
+  await create("阅读计划");
+  await page.reload();
+  await quota.filter({ hasText: "项目 3 / 3" }).waitFor();
+  assert.equal(await cards.count(), 3);
+  assert.equal(new Set(ids).size, 3);
+  await page.screenshot({ path: out + "/projects.png" });
+  await input.fill("新的数独");
+  await click("开始创建");
+  await page.getByRole("dialog").waitFor();
+  assert(await page.getByRole("button", { name: "确认创建" }).isDisabled());
+  await click("取消");
+  for (const name of ["简单数独", "任务看板", "阅读计划"]) {
+    await cards.filter({ hasText: name }).click();
+    await page.locator(".name").filter({ hasText: name }).waitFor();
+    await quota.filter({ hasText: "9 / 10" }).waitFor();
+    await click("返回首页");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cards.first().waitFor();
+  await page.screenshot({ path: out + "/projects-mobile.png", fullPage: true });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  assert.equal(ids.length, 3);
+  console.log(
+    "PASS: three projects persist, switch independently and fourth requires selection without a model call",
   );
 }

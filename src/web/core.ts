@@ -11,6 +11,7 @@ export type Artifact = {
   sha256: string;
 };
 export type Project = {
+  slot?: number;
   history?: History;
   projectId: string;
   revision: string;
@@ -32,7 +33,10 @@ export type Answer = {
   requestId: string;
 };
 export type Model = { provider: string; model: string; region: string };
+export type Usage = { used: number; reserved: number; available: number };
 export type Quota = {
+  roundLimit: number;
+  projects: Record<string, Usage>;
   limit: number;
   used: number;
   available: number;
@@ -109,8 +113,41 @@ const crypt = (s: Pick<Snapshot, "revision" | "iv" | "version">) => ({
     dbName + (s.version === 2 ? ":v2:" : ":") + s.revision,
   ),
 });
+// Slot 0 keeps the original v1/v2 key, IV and associated data intact.
+function projectKey(index = 0) {
+  if (!Number.isInteger(index) || index < 0) throw Error("INVALID_ARTIFACT");
+  return index ? "project:" + index : "current";
+}
+export async function library() {
+  const keys = await transaction<IDBValidKey[]>((store, done) => {
+    const query = store.getAllKeys();
+    query.onsuccess = () => done(query.result);
+  });
+  const indexes = keys.flatMap((key) =>
+    key === "current"
+      ? [0]
+      : typeof key === "string" && /^project:[1-9]\d*$/.test(key)
+        ? [Number(key.slice(8))]
+        : [],
+  );
+  const projects: Project[] = [];
+  const damaged: number[] = [];
+  for (const index of indexes) {
+    try {
+      const p = await restore(index);
+      if (p) projects.push(p);
+    } catch {
+      damaged.push(index);
+    }
+  }
+  return { projects: projects.sort((a, b) => b.savedAt - a.savedAt), damaged };
+}
+export function projectUsage(q: Quota, p?: Project) {
+  if (!p) return;
+  return q.projects[p.projectId] ?? (!p.slot ? q.projects[""] : undefined);
+}
 export async function checkBase(p: Project) {
-  const record = await slot<Snapshot>("current");
+  const record = await slot<Snapshot>(projectKey(p.slot));
   if (!record || record.revision !== p.revision) throw Error("STORE_CONFLICT");
 }
 export async function save(
@@ -138,7 +175,8 @@ export async function save(
   // 在加密完成后、写事务内确认预览仍存在，覆盖保存途中失效的窗口。
   const result = await transaction<"saved" | "unavailable" | "disabled">(
     (store, done) => {
-      const get = store.get("current");
+      const key = projectKey(project.slot);
+      const get = store.get(key);
       get.onsuccess = () => {
         if (get.result?.revision !== base) {
           store.transaction.abort();
@@ -153,7 +191,7 @@ export async function save(
           done("unavailable");
           return;
         }
-        store.put({ ...meta, data }, "current");
+        store.put({ ...meta, data }, key);
         done("saved");
       };
     },
@@ -161,8 +199,13 @@ export async function save(
   if (result === "disabled") throw Error("EDITS_DISABLED");
   if (result === "unavailable") throw Error("PREVIEW_UNAVAILABLE");
 }
-export async function restore() {
-  const record = await slot<Snapshot>("current");
+export async function restore(index = 0) {
+  const record = await slot<Snapshot>(projectKey(index));
+  const project = await decode(record);
+  if (project && index) project.slot = index;
+  return project;
+}
+async function decode(record?: Snapshot) {
   if (!record) return;
   const k = await slot<CryptoKey>("key");
   if (!k || ![1, 2].includes(record.version)) throw Error("STORE_CONFLICT");
@@ -372,6 +415,9 @@ export function errorText(err: unknown) {
     ORIGIN_DENIED: "当前站点未授权。",
     RATE_LIMITED: "请求较多，请稍后再试。",
     BUDGET_EXHAUSTED: "今日平台调用或预算已用尽，请明天再试。",
+    PROJECT_LIMIT: "本浏览器今日可用的项目名额已用完，北京时间零点恢复。",
+    ROUND_LIMIT:
+      "本项目今日对话轮数已用完，北京时间零点恢复。你仍可以查看或恢复已保存版本。",
     PERSONAL_QUOTA_EXHAUSTED: "本浏览器今日额度已用完，北京时间零点恢复。",
     GENERATION_REFUSED: "模型未接受请求，请调整描述。",
     INVALID_ARTIFACT: "生成结果不完整或包含不支持的内容，请重试。",
@@ -381,6 +427,9 @@ export function errorText(err: unknown) {
     PROVIDER_DISABLED: "该渠道暂未开放。",
     SERVICE_UNAVAILABLE: "模型服务暂不可用。",
     PREVIEW_UNAVAILABLE: "预览已失效，已保留当前版本。请关闭本次预览后重试。",
+    PREVIEW_TIMEOUT: "预览启动超时，请保持页面在前台再试。",
+    PREVIEW_EMPTY: "页面未能启动，未检测到可见内容。请调整描述后重试。",
+    PREVIEW_POLICY: "页面未能启动，作品使用了预览不支持的功能。",
     PREVIEW_FAILED: "页面未能启动，已停止本次预览。",
     RESULT_UNAVAILABLE: "无法确认模型结果，重试可能再次计费。",
     STORE_CONFLICT: "另一标签页已更新项目，请刷新后继续。",
@@ -390,6 +439,19 @@ export function errorText(err: unknown) {
   return (
     dict[(err as Error)?.message] ?? "无法连接生成服务，请检查网络后重试。"
   );
+}
+export function previewError(failure: Failure) {
+  switch (failure.category) {
+    case "Timeout":
+      return Error("PREVIEW_TIMEOUT");
+    case "Empty":
+      return Error("PREVIEW_EMPTY");
+    case "Navigation":
+    case "PolicyError":
+      return Error("PREVIEW_POLICY");
+    default:
+      return Error("PREVIEW_FAILED");
+  }
 }
 export const repairable = (e: Failure) =>
   ["SyntaxError", "ReferenceError", "TypeError"].includes(e.category) &&
@@ -407,14 +469,16 @@ export function asSource(a: Artifact) {
 }
 
 // Retry only the idempotent receipt. An aggregate balance cannot confirm a request.
-export type Settlement = "pending" | "confirmed" | "unknown";
+export type Settlement = "pending" | "confirmed" | "expired" | "unknown";
 export async function settle(
   client: Client,
   id: string,
   proof: object,
-  failed: boolean,
+  failure: Failure | null,
 ): Promise<Settlement> {
-  const receipt = { ...proof, result: failed ? "failed" : "mounted" };
+  const receipt = failure
+    ? { ...proof, result: "failed", category: failure.category }
+    : { ...proof, result: "mounted" };
   for (let i = 0; i < 2; i++) {
     try {
       await client.request(
@@ -424,7 +488,9 @@ export async function settle(
         AbortSignal.timeout(8000),
       );
       return "confirmed";
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === "RESERVATION_EXPIRED")
+        return "expired";
       // Both attempts use the same request and artifact identifiers.
     }
   }

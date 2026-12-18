@@ -6,7 +6,7 @@ export GOCACHE="$PROJECT_ROOT/logs/go-cache" GOTOOLCHAIN=local
 export npm_config_cache="$PROJECT_ROOT/logs/npm-cache"
 mkdir -p "$GOCACHE"
 # Never pass provider credentials to tests or browser bundlers.
-unset DEEPSEEK_API_KEY DAMS_SECRET BYOK_APPROVED DAMS_DB DAMS_VERIFIED_RATES
+unset DAMS_PROJECT_LIMIT DAMS_DAILY_ROUNDS DEEPSEEK_API_KEY DAMS_SECRET BYOK_APPROVED DAMS_DB DAMS_VERIFIED_RATES
 case "${1:?expected check}" in
   lint) test -z "$(gofmt -l ./*.go)" && go vet ./... || exit 1
     cd web; npm run lint ;;
@@ -34,7 +34,9 @@ PY
     cd web
     npm run build -- --outDir "$DAMS_EVIDENCE/dist"
     node browser.mjs
+    node browser.mjs --board-background
     node browser.mjs --sudoku
+    node browser.mjs --projects
     node browser.mjs --versions
     node browser.mjs --edit-failures
     node browser.mjs --replacement

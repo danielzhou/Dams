@@ -42,14 +42,23 @@ try {
 
   const mode = process.argv[2];
   if (mode) {
-    const { checkVersions, checkEditFailures, checkReplacement } =
-      await import("./version-browser.mjs");
+    const {
+      checkVersions,
+      checkEditFailures,
+      checkReplacement,
+      checkProjects,
+    } = await import("./version-browser.mjs");
     const checks = {
+      "--board-background": async () => {
+        const { checkBoardBackground } = await import("./board-browser.mjs");
+        await checkBoardBackground(page, out);
+      },
       "--sudoku": async () => {
         const { checkSudoku } = await import("./sudoku.mjs");
         await page.goto("http://127.0.0.1:14173/");
         await checkSudoku(page, true);
       },
+      "--projects": () => checkProjects(page, out),
       "--versions": () => checkVersions(browser, page, out),
       "--edit-failures": () => checkEditFailures(page),
       "--replacement": () => checkReplacement(page),
@@ -85,7 +94,7 @@ try {
     const ready = () => text("已保存在此浏览器");
     const home = () => click("返回首页");
     await page.goto("http://127.0.0.1:14173/");
-    await text("今日剩余 3");
+    await text("项目 0 / 3");
     await page.screenshot({ path: out + "/home.png" });
     await click("俱乐部网站");
     await click("开始创建");
@@ -132,7 +141,7 @@ try {
       network: false,
       navigated: false,
     });
-    await text("今日剩余 2");
+    await text("今日剩余 9");
     await page.reload();
     await page.getByText("继续上次项目", { exact: false }).first().click();
     await ready();
@@ -140,9 +149,7 @@ try {
     await home();
     await click("任务看板");
     await click("开始创建");
-    await click("取消");
-    await click("开始创建");
-    await click("确认创建");
+    assert.equal(await page.getByRole("dialog").count(), 0);
     await ready();
     for (const name of ["订场地", "买球"]) {
       await frame.locator("input").fill(name);
@@ -153,13 +160,12 @@ try {
     await frame.getByText("只看未完成").click();
     assert.equal(await frame.locator("article button").count(), 1);
     assert.match(await frame.locator("article").innerText(), /买球/);
-    await text("今日剩余 1");
+    await text("今日剩余 9");
     await home();
     await input.fill("broken");
     await click("开始创建");
-    await click("确认创建");
     await ready();
-    await text("今日剩余 0");
+    await text("今日剩余 9");
     assert.equal(generated, 3);
     assert.equal(repair, 1);
     await home();
@@ -167,6 +173,9 @@ try {
     await page.getByText("qwen-plus", { exact: false }).first().click();
     await click("阅读计划");
     await click("开始创建");
+    await page
+      .getByRole("combobox", { name: "要替换的项目" })
+      .selectOption({ index: 1 });
     await click("确认创建");
     const pairing = await page.locator(".author code").innerText();
     const keyPage = await browser.newPage();
@@ -206,11 +215,14 @@ try {
     await frame.getByPlaceholder("每日页数").fill("20");
     await frame.getByText("计算天数").click();
     assert.equal(await frame.locator("output").innerText(), "6 天");
-    await text("今日剩余 0");
+    await text("今日剩余 9");
     await home();
     // 用户在独立页取消，工作区必须结束轮询且不能自动改成平台出资。
     await click("阅读计划");
     await click("开始创建");
+    await page
+      .getByRole("combobox", { name: "要替换的项目" })
+      .selectOption({ index: 1 });
     await click("确认创建");
     const cancelCode = await page.locator(".author code").innerText();
     await keyPage.reload();
@@ -227,13 +239,13 @@ try {
     const other = await browser.newPage();
     other.setDefaultTimeout(7000);
     await other.goto("http://127.0.0.1:14173/");
-    await other.getByText("今日剩余 3").waitFor();
+    await other.getByText("项目 0 / 3").waitFor();
     await other.getByRole("textbox").fill("invisible");
     await other.getByRole("button", { name: "开始创建" }).click();
     await other.evaluate(() => window.postMessage({ ready: true }, "*"));
     await other.getByText("页面未能启动", { exact: false }).waitFor();
     await other.getByRole("button", { name: "返回首页" }).click();
-    await other.getByText("今日剩余 3").waitFor();
+    await other.getByText("项目 0 / 3").waitFor();
     assert.equal(await other.locator(".recent").count(), 0);
     await other.close();
     await page.setViewportSize({ width: 390, height: 844 });

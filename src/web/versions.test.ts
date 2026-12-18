@@ -4,6 +4,7 @@ import {
   digest,
   save as persist,
   restore,
+  library,
   checkBase,
   type Artifact,
   type Project,
@@ -152,4 +153,32 @@ it("关闭改版后仍可读取已有双版本存档", async () => {
     persist(transition(next), next.revision, undefined, () => ++checks === 1),
   ).rejects.toThrow("EDITS_DISABLED");
   expect(await restore()).toEqual(next);
+});
+
+it("三项目隔离，旧 current 存档仍可读，争用同一个空位只允许保存一次", async () => {
+  const create = async (index: number, title: string): Promise<Project> => ({
+    ...base,
+    projectId: crypto.randomUUID(),
+    revision: crypto.randomUUID(),
+    slot: index,
+    artifact: await art(title),
+  });
+  const second = await create(1, "数独");
+  const conflict = await create(1, "另一个标签");
+  const results = await Promise.allSettled([save(second), save(conflict)]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  const existing = (await restore(1))!;
+  const third = await create(2, "看板");
+  await save(third);
+  const v2 = transition(existing, await candidate(existing, "标题"));
+  await save(v2, existing.revision);
+  expect(await restore(1)).toEqual(v2);
+  const old = transition(v2);
+  await save(old, v2.revision);
+  expect(await restore(1)).toEqual(old);
+  expect(await restore()).toEqual(base);
+  expect(await restore(2)).toEqual(third);
+  expect((await library()).projects).toHaveLength(3);
+  await expect(checkBase(existing)).rejects.toThrow("STORE_CONFLICT");
+  await checkBase(third);
 });

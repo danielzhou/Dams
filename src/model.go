@@ -36,6 +36,7 @@ type message struct {
 	Text string `json:"text"`
 }
 type input struct {
+	LegacySlot     bool      `json:"legacySlot,omitempty"`
 	Base           *editBase `json:"base,omitempty"`
 	SourceApproved bool      `json:"sourceApproved,omitempty"`
 	Project        string    `json:"projectId"`
