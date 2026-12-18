@@ -15,16 +15,27 @@
 
 ## 2. 应用发布
 
-推送前按[本地验收计划](roadmap.md#3-本地验收计划)复验。当前 Demo 使用 `feat/project-versions`。工作流监听该分支和 `dev`，实际发布分支还必须匹配 `DAMS_DEPLOY_BRANCH` 和主机的 `branch` 文件。仅改根 README、docs、memory 不触发自动发布。`src/` 下 README 的变更不在此排除范围内。
+日常开发在 `feat/*` 或 `fix/*` 进行，集成到 `dev` 再合并到默认分支 `main`。这些分支推送只做 CI，根 README、docs 和 memory 的纯文档推送跳过 CI。自动发布只接受指向远端 main 顶端的稳定版本标签，如 `v1.0.0`。标签和应用 SHA 一一核对，Pages 的 release.txt 和 API 的 healthz 继续返回完整提交 SHA。
+
+1. 先跑[本地验收](roadmap.md#3-本地验收计划)，确认 main 上的代码已验收。发布前核对仓库变量、Pages 环境规则与目标 SHA。
+2. 在仓库根目录执行以下命令。示例版本号仅供下一次发布使用，替换为实际未使用的版本。
+
+```bash
+git fetch origin main --tags
+git tag -a v1.0.1 origin/main -m "Dams v1.0.1"
+git push origin refs/tags/v1.0.1
+```
+
+3. 发布完成前保持 main 不变。等待下表四个作业结束，再按 §4 做业务验收。提交验收记录无需重打 Tag。网络故障可在 main 未前移时重跑原失败作业。需要改代码或回退时在 main 提交修复或回退，并发布新版本，保留历史标签。
 
 | [Dams Demo](../../.github/workflows/deploy-demo.yml) 作业 | 成功条件 | 未满足时 |
 |---|---|---|
-| verify | 预检、静态检查、单测、Chrome 集成通过。生成静态链接 Linux amd64 可执行文件并验证两档开关、身份、账本、冲突启动和摘要 | 检查分支过滤和仓库变量。缺少必要变量可能仅跑 CI |
-| backend | 通过固定主机公钥的 SSH 传输二进制。[接收器](../../deploy/receive-demo.sh)验证分支、运行序号、SHA、摘要及 50 MiB 上限。主机按需备份，切换版本并验证就绪 | 核对受限公钥、配置、运行编号及部署日志。失败时按 §5 判断回退结果 |
+| verify | 预检、静态检查、单测、Chrome 集成通过。生成静态链接 Linux amd64 可执行文件并验证两档开关、身份、账本、冲突启动和摘要 | 核对标签格式、main 提交与仓库变量。缺少必要变量时标签发布失败 |
+| backend | 通过固定主机公钥的 SSH 传输二进制。[接收器](../../deploy/receive-demo.sh)验证通道、运行序号、SHA、摘要及 50 MiB 上限。主机按需备份，切换版本并验证就绪 | 核对受限公钥、配置、运行编号及部署日志。失败时按 §5 判断回退结果 |
 | pages | 校验活动 API，发布同一提交的 Pages，再校验 CORS 和版本 | 后端可能已经更新。核对版本后再决定补发或回退 |
-| promote | 仅 `dev`、明确启用且提交仍为分支头时推进 main | 功能分支跳过符合预期 |
+| release | 双端冒烟通过后创建同名 GitHub Release，附项目说明 PDF | 核对 Tag 和写权限。发布记录失败时先查线上实际版本 |
 
-日常发布沿用受限接收协议，发送的固定占位不控制业务开关。真实配置不经 Actions。核对发布结果时分别看三项作业、[API 冒烟逻辑](../../scripts/check-smoke.sh)和用户实际操作。
+日常发布沿用受限接收协议，发送的固定占位不控制业务开关。真实配置不经 Actions。核对发布结果时分别看四项作业、[API 冒烟逻辑](../../scripts/check-smoke.sh)和用户实际操作。
 
 ## 3. 服务器运维
 
@@ -89,7 +100,7 @@
 |---|---|
 | 无法启动 | 看服务日志中的 `invalid_configuration`、`ledger_lock_failed`、`listen_failed` 或 `ledger_unavailable`，分别核实字段、重复实例、端口和账本。确认无冲突后再重启 |
 | 上传或激活失败 | 主机 `~/.local/share/dams/ops/logs/ssh-*` 和 `deploy-*/result.json`。检查 `exit`、`recovery` 和 `startup.log`。激活失败会尝试切回上个程序，保留当前可信配置和账本。首次失败尝试停服 |
-| Pages 与 API 版本不同 | 先确定活动后端提交。需要单独补前端时在[手动工作流](../../.github/workflows/pages.yml)输入对应完整 SHA，目标版本需支持共享 Pages 脚本。发布前后均核验。否则通过新应用提交恢复一致 |
+| Pages 与 API 版本不同 | 先确定活动后端提交。需要单独补前端时在[手动工作流](../../.github/workflows/pages.yml)选择该版本的 Tag 并输入对应完整 SHA，目标版本需支持共享 Pages 脚本。发布前后均核验。否则通过新应用提交恢复一致 |
 | 页面能打开但无法创建或修改 | 分开看匿名额度、平台可用性、可选渠道和改版开关。用户余额、每日平台预算、渠道准入是独立条件 |
 | 需要紧急暂停或恢复 | 停止平台出资设 `DAMS_VERIFIED_RATES=0`，暂停改版设 `DAMS_EDITS_ENABLED=0`，重启后检查。旧作品仍可查看。数据库恢复需先在隔离位置解密、校验并对账 |
 
@@ -121,7 +132,7 @@ install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 ```
 
 4. 服务器 `~/.config/dams/.env` 填 Pages 的 HTTPS origin、`APP_PORT=18087` 和 `DAMS_EDITS_ENABLED`。沿用初始化生成的 DAMS_SECRET。平台由负责人填写 DEEPSEEK_API_KEY 并核价后开启 DAMS_VERIFIED_RATES。个人授权见 §6。服务器 `~/.config/dams/deploy.env` 填 DAMS_PUBLIC_API、AGE_RECIPIENT。HTTPS 反代上游为 `127.0.0.1:18087`，先核对已有 443 服务与回退路径。保留原 8080 供其他应用使用。
-5. [Pages 设置](https://github.com/danielzhou/Dams/settings/pages) 的 Source 选 GitHub Actions。默认地址用项目 URL，Custom domain 留空。到 [Actions Variables](https://github.com/danielzhou/Dams/settings/variables/actions) 创建下表中的公开变量。私钥只填 Secrets。仓库写入者能修改服务代码，只对可信账号授予写入权限。
+5. [Pages 设置](https://github.com/danielzhou/Dams/settings/pages) 的 Source 选 GitHub Actions。默认地址用项目 URL，Custom domain 留空。在 Environments → github-pages 的部署规则中允许 Tag 模式 `v*.*.*`。到 [Actions Variables](https://github.com/danielzhou/Dams/settings/variables/actions) 创建下表中的公开变量。私钥只填 Secrets。仓库写入者能修改服务代码，只对可信账号授予写入权限。
 
 | Repository variable | 取值 |
 |---|---|
@@ -129,8 +140,9 @@ install -m 700 deploy/receive-demo.sh "$HOME/.config/dams/receive-demo.sh"
 | DAMS_PAGES_URL | `https://danielzhou.github.io/Dams/` |
 | DAMS_SSH_USER | `dams` |
 | DAMS_SSH_HOST_KEY | 主机公钥的前两列，格式为 `ssh-ed25519 <Base64 公钥>`，与 Actions 的客户端公钥区分 |
-| DAMS_DEPLOY_BRANCH | 默认 `feat/project-versions`。如切换到 dev，同步调整主机 branch 文件 |
-| DAMS_PROMOTE_MAIN | 明确需要时设 1，允许验证成功的 dev 提交创建或快进 main |
+| DAMS_RECEIVER_CHANNEL | 可选。默认 `feat/project-versions` 对应现有主机的 `~/.config/dams/branch` 固定接收通道。新版接收器也支持 `main`，切换前须先升级并使两端一致 |
+
+原有 DAMS_DEPLOY_BRANCH 和 DAMS_PROMOTE_MAIN 不再控制发布。兼容通道名与当前 Git 分支分开，避免要求旧主机立即换接收器。工作流在构建、上传和创建 Release 前执行[标签检查](../../scripts/lib/release-tag.sh)。主机独立核对通道、运行序号和摘要，不负责向 GitHub 查询标签。
 
 ### HTTPS 与配置检查
 

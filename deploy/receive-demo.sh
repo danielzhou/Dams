@@ -7,15 +7,15 @@ XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export XDG_RUNTIME_DIR
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 [[ "$(id -un)" == dams ]]
-pattern='^binary (feat/project-versions|dev) ([1-9][0-9]{0,14}) ([0-9a-f]{40}) ([01]) ([0-9a-f]{64})$'
+pattern='^binary (main|feat/project-versions|dev) ([1-9][0-9]{0,14}) ([0-9a-f]{40}) ([01]) ([0-9a-f]{64})$'
 [[ "${SSH_ORIGINAL_COMMAND:-}" =~ $pattern ]] || exit 64
-source_branch="${BASH_REMATCH[1]}"
+channel="${BASH_REMATCH[1]}"
 sequence="${BASH_REMATCH[2]}"
 release="${BASH_REMATCH[3]}"
 # Field 4 is reserved for legacy senders. Only the service reads the flag.
 digest="${BASH_REMATCH[5]}"
 read -r branch < "$HOME/.config/dams/branch"
-[[ "$branch" == "$source_branch" ]] || exit 65
+[[ "$branch" == "$channel" ]] || exit 65
 
 exec 8>"$HOME/.config/dams/receive.lock"
 flock -w 30 8

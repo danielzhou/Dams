@@ -2,7 +2,12 @@
 # Called by the isolated GitHub Actions backend job.
 set -euo pipefail
 umask 077
-[[ "${GITHUB_REPOSITORY:-}" == danielzhou/Dams && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]
+bash "$(dirname "$0")/lib/release-tag.sh"
+# This field selects the installed receiver, independent of the Git ref.
+case "${DAMS_RECEIVER_CHANNEL:-}" in
+  main|feat/project-versions|dev) ;;
+  *) echo "Unknown Lighthouse receiver channel"; exit 1 ;;
+esac
 [[ "${DAMS_PUBLIC_API:-}" =~ ^https://([a-zA-Z0-9.-]+)$ ]]
 host="${BASH_REMATCH[1]}"
 [[ "${DAMS_SSH_USER:-}" == dams ]]
@@ -24,11 +29,10 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 binary="$PROJECT_ROOT/logs/dams-linux-amd64"
 [[ "${DAMS_BINARY_SHA256:-}" =~ ^[a-f0-9]{64}$ ]]
 printf '%s  %s\n' "$DAMS_BINARY_SHA256" "$binary" | sha256sum -c -
-[[ "$GITHUB_REF_NAME" == feat/project-versions || "$GITHUB_REF_NAME" == dev ]]
 [[ "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
 # The installed receiver still requires a reserved slot. The service ignores it.
 ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o ForwardAgent=no \
   -o ConnectTimeout=15 -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
   -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$tmp/known_hosts" \
   -i "$tmp/key" "dams@$host" \
-  "binary $GITHUB_REF_NAME $GITHUB_RUN_NUMBER $GITHUB_SHA 0 $DAMS_BINARY_SHA256" < "$binary"
+  "binary $DAMS_RECEIVER_CHANNEL $GITHUB_RUN_NUMBER $GITHUB_SHA 0 $DAMS_BINARY_SHA256" < "$binary"

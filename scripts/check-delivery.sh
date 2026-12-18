@@ -7,7 +7,7 @@ mkdir -p "$PROJECT_ROOT/logs"
 log="$(mktemp "$PROJECT_ROOT/logs/delivery-$(date -u +%Y%m%dT%H%M%S)-XXXXXX")"
 echo "Evidence: $log"
 cd "$PROJECT_ROOT"
-for script in scripts/{deploy-demo,deploy-dams,deploy-lighthouse,build-demo}.sh deploy/receive-demo.sh; do
+for script in scripts/lib/release-tag.sh scripts/{deploy-demo,deploy-dams,deploy-lighthouse,build-demo}.sh deploy/receive-demo.sh; do
   bash -n "$script"
 done
 if [[ $# == 0 ]]; then
@@ -40,8 +40,8 @@ sender = Path("scripts/deploy-demo.sh").read_text()
 receiver = Path("deploy/receive-demo.sh").read_text()
 command = Template(re.search(r'"(binary [^"]+)"', sender).group(1))
 pattern = re.search(r"^pattern='([^']+)'", receiver, re.M).group(1)
-for branch in ("dev", "feat/project-versions"):
-    message = command.substitute(GITHUB_REF_NAME=branch, GITHUB_RUN_NUMBER="123",
+for branch in ("main", "dev", "feat/project-versions"):
+    message = command.substitute(DAMS_RECEIVER_CHANNEL=branch, GITHUB_RUN_NUMBER="123",
                                  GITHUB_SHA=release, DAMS_BINARY_SHA256=digest)
     match = re.fullmatch(pattern, message)
     if not match or match.groups() != (branch, "123", release, "0", digest):
@@ -49,6 +49,39 @@ for branch in ("dev", "feat/project-versions"):
 if re.fullmatch(pattern, f"deploy {release} 1") or re.fullmatch(pattern, message[:-1]):
     sys.exit("Receiver accepted a legacy or malformed request")
 print("PASS: binary transport contract and legacy command rejection")
+
+# Exercise the tag gate against a disposable repository, never a live remote.
+gate = Path("scripts/lib/release-tag.sh").resolve()
+with tempfile.TemporaryDirectory(prefix="dams-tag-") as temp:
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "user.name=Dams CI", "-c",
+            "user.email=ci@example.invalid", *args], cwd=temp, text=True).strip()
+    git("init", "-q", "-b", "main")
+    git("remote", "add", "origin", ".")
+    git("commit", "-q", "--allow-empty", "-m", "test")
+    git("tag", "-a", "v1.0.0", "-m", "test")
+    git("tag", "v1.0.1")
+    def verify(ref, expected):
+        env = dict(os.environ, GITHUB_REPOSITORY="danielzhou/Dams", GITHUB_EVENT_NAME="push",
+                   GITHUB_REF=ref, GITHUB_SHA=git("rev-parse", "HEAD"))
+        result = subprocess.run(["bash", str(gate)], cwd=temp, env=env, capture_output=True)
+        if (result.returncode == 0) != expected:
+            sys.exit(f"Unexpected tag gate result: {ref}")
+    for tag in ("v1.0.0", "v1.0.1"):
+        verify("refs/tags/" + tag, True)
+    for tag in ("v01.0.0", "v1.0.0-rc1", "v1.0.0.extra"):
+        git("tag", tag)
+        verify("refs/tags/" + tag, False)
+    verify("refs/heads/main", False)
+    verify("refs/tags/v9.9.9", False)
+    git("switch", "-q", "-c", "other")
+    git("commit", "-q", "--allow-empty", "-m", "not on main")
+    git("tag", "v2.0.0")
+    verify("refs/tags/v2.0.0", False)
+    git("switch", "-q", "main")
+    git("commit", "-q", "--allow-empty", "-m", "new main")
+    verify("refs/tags/v1.0.0", False)
+print("PASS: annotated and lightweight releases, malformed, missing, stale and off-main tags")
 
 origin = "https://studio.example.invalid"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))

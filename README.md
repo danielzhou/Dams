@@ -56,7 +56,7 @@ Dams/
 
 ### 安装与启动
 
-请使用 [feat/project-versions](https://github.com/danielzhou/Dams/tree/feat/project-versions) 的源码。仓库默认分支 dev 与公开 Demo 进度不同。
+默认分支为 [main](https://github.com/danielzhou/Dams)。复现特定版本时，从 [GitHub Releases](https://github.com/danielzhou/Dams/releases) 选择对应 Tag 的源码。
 
 ~~~bash
 bash scripts/install-app.sh
@@ -109,7 +109,7 @@ bash scripts/start.sh --fixture
 
 ## 🚢 部署
 
-[GitHub Pages](https://danielzhou.github.io/Dams/) 提供工作区，腾讯云 Lighthouse 的 systemd 用户服务运行 Go。[Actions](.github/workflows/deploy-demo.yml) 在指定分支推送后验证并构建，通过 SSH 上传 Linux 二进制。后端就绪且 SHA 匹配后发布前端，再做联合冒烟。[线上版本](https://danielzhou.github.io/Dams/release.txt) 对应应用提交。仅修改根 README、docs 或 memory 不触发发布，修改 src 内的 README 仍可能触发。
+[GitHub Pages](https://danielzhou.github.io/Dams/) 提供工作区，腾讯云 Lighthouse 的 systemd 用户服务运行 Go。[Actions](.github/workflows/deploy-demo.yml) 仅在推送指向 main 最新提交的正式版本标签（如 v1.0.0）后自动发布，通过 SSH 上传 Linux 二进制。后端就绪且 SHA 匹配后发布前端，再做联合冒烟。[线上版本](https://danielzhou.github.io/Dams/release.txt) 对应应用提交。普通分支推送只做检查，不更新线上服务。
 
 **本地启停脚本会构建前端，不能用来重启 Lighthouse。** 服务器日常运行无需 npm。已有主机先核对[运维包安装状态](docs/plans/ab-deployment.md#lighthouse-旧主机仅迁移一次)，再按[服务器命令表](docs/plans/ab-deployment.md#服务器命令)查看状态、日志或重启。
 

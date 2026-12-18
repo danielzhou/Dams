@@ -1,28 +1,30 @@
 name: Dams Demo
 on:
   push:
-    branches: [feat/project-versions, dev]
+    branches: [main, dev, 'feat/**', 'fix/**']
+    tags: ['v*.*.*']
     paths-ignore: ['docs/**', 'memory/**', 'README.md']
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: ${{ github.ref_type == 'tag' && 'pages' || format('ci-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: github.repository == 'danielzhou/Dams' && github.ref == format('refs/heads/{0}', vars.DAMS_DEPLOY_BRANCH || 'feat/project-versions')
+    if: github.repository == 'danielzhou/Dams' && !github.event.deleted
     runs-on: ubuntu-latest
     outputs:
-      configured: ${{ steps.config.outputs.ready }}
       digest: ${{ steps.binary.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Verify release tag against main
+        if: github.ref_type == 'tag'
+        run: bash scripts/lib/release-tag.sh
       - uses: actions/setup-go@v6
         with:
           go-version-file: src/go.mod
@@ -38,17 +40,19 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
         run: bash scripts/verify.sh --check integration
       - id: binary
+        if: github.ref_type == 'tag'
         name: Build static Go executable for Lighthouse
         run: bash scripts/build-demo.sh
       - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
         with:
           name: dams-linux-amd64-${{ github.sha }}
           path: logs/dams-linux-amd64
           if-no-files-found: error
           overwrite: true
           retention-days: 3
-      - id: config
-        name: Check demo settings
+      - name: Check demo settings
+        if: github.ref_type == 'tag'
         env:
           API: ${{ vars.DAMS_PUBLIC_API }}
           USERNAME: ${{ vars.DAMS_SSH_USER }}
@@ -56,27 +60,25 @@ jobs:
           PAGES: ${{ vars.DAMS_PAGES_URL }}
         run: |
           if [[ -z "$API" || -z "$USERNAME" || -z "$HOST_KEY" || -z "$PAGES" ]]; then
-            echo "::notice::CI only. Lighthouse configuration pending."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Release configuration incomplete"
+            exit 1
           fi
           [[ "$API" =~ ^https://[a-zA-Z0-9.-]+$ && "$PAGES" =~ ^https://[a-zA-Z0-9.-]+/ ]]
-          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Build Pages artifact
-        if: steps.config.outputs.ready == 'true'
+        if: github.ref_type == 'tag'
         env:
           RELEASE: ${{ github.sha }}
           DAMS_PAGES_URL: ${{ vars.DAMS_PAGES_URL }}
           DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
         run: bash scripts/lib/pages.sh build
       - uses: actions/upload-pages-artifact@v4
-        if: steps.config.outputs.ready == 'true'
+        if: github.ref_type == 'tag'
         with:
           path: src/web/dist
 
   backend:
     needs: verify
-    if: needs.verify.outputs.configured == 'true'
+    if: github.ref_type == 'tag' && needs.verify.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -96,6 +98,7 @@ jobs:
           DAMS_SSH_USER: ${{ vars.DAMS_SSH_USER }}
           DAMS_SSH_HOST_KEY: ${{ vars.DAMS_SSH_HOST_KEY }}
           DAMS_SSH_KEY: ${{ secrets.DAMS_SSH_KEY }}
+          DAMS_RECEIVER_CHANNEL: ${{ vars.DAMS_RECEIVER_CHANNEL || 'feat/project-versions' }}
           DAMS_BINARY_SHA256: ${{ needs.verify.outputs.digest }}
         run: |
           if [[ -z "$DAMS_SSH_KEY" ]]; then
@@ -136,21 +139,30 @@ jobs:
           DAMS_PUBLIC_API: ${{ vars.DAMS_PUBLIC_API }}
         run: bash scripts/lib/pages.sh check-live
 
-  promote:
+  release:
     needs: pages
-    if: github.ref == 'refs/heads/dev' && vars.DAMS_PROMOTE_MAIN == '1'
+    if: github.ref_type == 'tag' && needs.pages.result == 'success'
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-    runs-on: ubuntu-latest
     steps:
-      - name: Fast-forward main to the verified demo
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish GitHub Release with the project overview
         env:
           GH_TOKEN: ${{ github.token }}
+          SITE: ${{ vars.DAMS_PAGES_URL }}
         run: |
-          repo="repos/$GITHUB_REPOSITORY/git"
-          [[ "$(gh api "$repo/ref/heads/dev" --jq .object.sha)" == "$GITHUB_SHA" ]]
-          if gh api "$repo/ref/heads/main" --silent; then
-            gh api --method PATCH "$repo/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --silent
+          bash scripts/lib/release-tag.sh
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists"
           else
-            gh api --method POST "$repo/refs" -f ref=refs/heads/main -f sha="$GITHUB_SHA" --silent
+            gh release create "$tag" docs/product/Dams.pdf --verify-tag --title "Dams $tag" \
+              --notes "在线体验 $SITE
+
+          [项目简述]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/docs/product/overview.md) · [构建与部署]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          前后端版本 $GITHUB_SHA"
           fi

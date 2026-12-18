@@ -1,6 +1,6 @@
 # Dams · 用一句话做出能用、能改、能恢复的网页
 
-[在线体验](https://danielzhou.github.io/Dams/) · [本次上线源码](https://github.com/danielzhou/Dams/tree/d100b97f8b78dd11bcbefb7f0569d606860ded05) · [验收记录](../features/project-versions/testing.md) · [下载一页 PDF](Dams.pdf)
+[在线体验](https://danielzhou.github.io/Dams/) · [本次上线源码](https://github.com/danielzhou/Dams/tree/v1.0.0) · [验收记录](../features/project-versions/testing.md) · [下载一页 PDF](Dams.pdf)
 
 我想解决的，是用户看到第一版后很自然的下一句话——**“这个能用，能不能只改这里？”** 比如把数独改成「晚间数独」，用户会期待原来的题面还在，仍能填数。如果改坏了，也该能找回上一版。
 
