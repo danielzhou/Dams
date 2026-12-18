@@ -13,11 +13,11 @@ Go 服务负责创建和改版请求、调用模型、校验产物、管理额�
 | Chrome 集成 | 14173 / 18080 / 18081 | 专用夹具、临时账本和临时构建目录，可与本机服务同时运行 |
 | 公共 Demo | Pages / 主机环回 18087 经 HTTPS 反代 / 未开放 | Linux amd64 二进制由 systemd 托管，持久账本在主机。按[运维手册](../docs/plans/ab-deployment.md)操作 |
 
-## 本地候选版本 · 项目配额
+## 项目配额
 
 应用配置支持 `DAMS_PROJECT_LIMIT=3` 与 `DAMS_DAILY_ROUNDS=10`，分别允许 1–100 和 1–10000 的整数。旧文件缺项时采用默认值。首页展示本地项目占用，工作区展示当前项目剩余轮数。首次成功预览及后续成功挂载的候选各占一轮，自动修复不另扣个人轮数。平台总调用上限、预算和分钟限流继续独立生效。
 
-`GET /v1/quota` 的 limit、used、reserved、available 描述当天项目名额，roundLimit 为每项目每日上限，projects 按项目 ID 返回已用、预占及剩余轮数。旧单项目无法还原历史项目 ID 的当日用量暂记在空键，由旧存储位认领。新部署在写入非默认配置前需同步主机脚本的字段白名单。当前发布记录仍对应旧版。
+`GET /v1/quota` 的 limit、used、reserved、available 描述当天项目名额，roundLimit 为每项目每日上限，projects 按项目 ID 返回已用、预占及剩余轮数。旧单项目无法还原历史项目 ID 的当日用量暂记在空键，由旧存储位认领。新部署在写入非默认配置前需同步主机脚本的字段白名单。实际验收版本见[联合发布记录](../docs/features/project-versions/release.md)。
 
 ## 从现象定位代码
 
