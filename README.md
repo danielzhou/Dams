@@ -1,6 +1,6 @@
 # Dams — 用自然语言创建网站和网页工具
 
-[在线试用](https://danielzhou.github.io/Dams/) · [项目简述](docs/product/overview.md) · [一页 PDF](docs/product/Dams.pdf) · [路线图](docs/plans/roadmap.md) · [公开 Demo 验收记录](docs/features/project-versions/release.md)
+[在线试用](https://danielzhou.github.io/Dams/) · [v1.0.0 发布页](https://github.com/danielzhou/Dams/releases/tag/v1.0.0) · [项目简述](docs/product/overview.md) · [一页 PDF](docs/product/Dams.pdf) · [路线图](docs/plans/roadmap.md) · [公开 Demo 验收记录](docs/features/project-versions/release.md)
 
 输入「给我写个简单的数独吧，最简单的demo我看下。」创建后试填一个空格。再说「只把页面标题改为晚间数独，保留题面和交互」。试用候选版，采用后刷新，检查新标题还在不在。想换回原版，点预览栏的版本号，选择上一版并确认恢复。
 
@@ -109,7 +109,7 @@ bash scripts/start.sh --fixture
 
 ## 🚢 部署
 
-[GitHub Pages](https://danielzhou.github.io/Dams/) 提供工作区，腾讯云 Lighthouse 的 systemd 用户服务运行 Go。[Actions](.github/workflows/deploy-demo.yml) 仅在推送指向 main 最新提交的正式版本标签（如 v1.0.0）后自动发布，通过 SSH 上传 Linux 二进制。后端就绪且 SHA 匹配后发布前端，再做联合冒烟。[线上版本](https://danielzhou.github.io/Dams/release.txt) 对应应用提交。普通分支推送只做检查，不更新线上服务。
+[GitHub Pages](https://danielzhou.github.io/Dams/) 提供工作区，腾讯云 Lighthouse 的 systemd 用户服务运行 Go。[Actions](.github/workflows/deploy-demo.yml) 仅在推送指向 main 最新提交的正式版本标签（如 v1.0.0）后自动发布，通过 SSH 上传 Linux 二进制。后端就绪且 SHA 匹配后发布前端，再做联合冒烟。[线上版本](https://danielzhou.github.io/Dams/release.txt) 对应应用提交。普通分支推送只做检查，不更新线上服务。Pages 与 API 冒烟通过后，工作流创建 [GitHub Release](https://github.com/danielzhou/Dams/releases)，附带项目说明 PDF。详见[发布步骤](docs/plans/ab-deployment.md#2-应用发布)。
 
 **本地启停脚本会构建前端，不能用来重启 Lighthouse。** 服务器日常运行无需 npm。已有主机先核对[运维包安装状态](docs/plans/ab-deployment.md#lighthouse-旧主机仅迁移一次)，再按[服务器命令表](docs/plans/ab-deployment.md#服务器命令)查看状态、日志或重启。
 
@@ -127,7 +127,7 @@ bash scripts/start.sh --fixture
 
 | 范围 | 当前状态 |
 |---|---|
-| [A 从零创建](docs/features/generate-preview/requirement.md) | 公开 Demo 已通过数独创建、填数和重开。首次生成数独无解，重测通过，规则正确性仍需核对。个人 Key 通道未开放 |
+| [A 从零创建](docs/features/generate-preview/requirement.md) | 公开 Demo 已通过数独创建、填数和重开。v1.0.0 实测通过，前版曾出现无解样本，规则正确性仍需核对。个人 Key 通道未开放 |
 | [B 修改与恢复](docs/features/project-versions/requirement.md) | 已通过改名、采用、刷新、版本下拉与恢复。公网记分牌在刷新重开后再次修改到 V3 |
 | [C 记住这个例子](docs/features/example-replay/requirement.md) | P1 预备稿，暂缓。数独回归属于工程测试 |
 

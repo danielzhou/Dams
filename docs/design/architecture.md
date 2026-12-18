@@ -36,6 +36,6 @@ GitHub Pages → React 工作区
 - [启动](../../src/main.go)先校验配置、锁定账本、绑定全部端口，再打开 SQLite 处理上次中断的任务。端口冲突返回失败。多实例部署前需重新设计共享扣次与去重。
 - [账本](../../src/ledger.go)在事务内检查个人名额和平台预算，模型请求在事务外执行。`requests` 记录任务状态，`attempts` 记录平台每次调用。启动修复可共享一次个人名额，仍需单独预占平台支出。
 - [预览](../../src/web/preview.ts)使用沙箱、CSP 和专用消息端口。初始化就绪无法证明计算规则正确。C 若重启评审，仍需为输入、动作、输出及单位建立明确约定。
-- [应用发布](../../.github/workflows/deploy-demo.yml)在同一提交构建前后端。服务器接受二进制并读取主机配置。发布前后比对实际 SHA。主机运维包独立更新。
+- [应用发布](../../.github/workflows/deploy-demo.yml)仅由指向 main 最新提交的正式版本 Tag 自动触发，按标签对应的同一提交构建前后端。服务器接受二进制并读取主机配置。发布前后比对实际 SHA。Pages 与 API 联合冒烟成功后生成 GitHub Release。主机运维包独立更新。
 
 [创建、额度与修复设计](../features/generate-preview/solution.md) · [候选与版本设计](../features/project-versions/solution.md) · [可选个人授权](../../src/keypage/README.md)

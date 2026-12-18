@@ -1,6 +1,6 @@
 # Dams Roadmap
 
-**当前交付到哪里**　2026-12-18 的 [公开 Demo](https://danielzhou.github.io/Dams/) 已用真实 DeepSeek 跑通数独创建和改版恢复。应用版本 [d100b97](https://github.com/danielzhou/Dams/commit/d100b97f8b78dd11bcbefb7f0569d606860ded05) 通过[联合 P7](../features/project-versions/release.md)。本页按该次验收记录更新，运行版本可从 [release.txt](https://danielzhou.github.io/Dams/release.txt) 核对。
+**当前交付到哪里**　2026-12-18 的[公开 Demo](https://danielzhou.github.io/Dams/) 已发布为 [v1.0.0](https://github.com/danielzhou/Dams/releases/tag/v1.0.0)。[Tag 源码](https://github.com/danielzhou/Dams/tree/v1.0.0) 对应提交 `41db118`。默认分支 main 包含后续文档，运行提交以 [release.txt](https://danielzhou.github.io/Dams/release.txt) 为准。见[发布记录](../features/project-versions/release.md)。
 
 **下一步**　优先验证业务规则和连续改版的功能保留情况，再补主机运维包实装和回退演练。C 等需要保存业务例子的用户反馈。完整 MVP 和生产发布仍有待验项。
 
@@ -19,13 +19,14 @@
 
 | 场景 | 证据 | 结论 |
 |---|---|---|
-| 数独主路径 | 公网首次生成无解。同提示重新生成，独立求解、填数、改标题、采用 V2、重开、下拉恢复 V1、再次重开。三次读取的 30 个已知数逐格相同 | 复验通过，成功一轮 E2E 耗时 19.86 秒。首次失败保留为 D014 |
-| 三项目与 B-AC06 | 同一浏览器创建三个记分牌，第四次取消无调用。其中一项采用 V2 后刷新，重开再改并采用 V3，余额 7、9、9 | 公网通过。替换失败保护、旧数据迁移、并发抢最后一轮和跨日重置在受控测试验证 |
+| v1.0.0 标签发布 | [Actions](https://github.com/danielzhou/Dams/actions/runs/50224944673)、Pages 和 API 的 SHA 一致，GitHub Release 包含说明 PDF | 公网复验见[本轮记录](../features/project-versions/testing.md#v100-标签发布验收) |
+| d100b97 数独主路径 | 公网首次生成无解。同提示重新生成，独立求解、填数、改标题、采用 V2、重开、下拉恢复 V1、再次重开。三次读取的 30 个已知数逐格相同 | 复验通过，成功一轮 E2E 耗时 19.86 秒。首次失败保留为 D014 |
+| d100b97 三项目与 B-AC06 | 同一浏览器创建三个记分牌，第四次取消无调用。其中一项采用 V2 后刷新，重开再改并采用 V3，余额 7、9、9 | 公网通过。替换失败保护、旧数据迁移、并发抢最后一轮和跨日重置在受控测试验证 |
 | 看板后台预览 | 本机真实模型生成个人任务看板再改水墨风，模拟隐藏并实际等待 65 秒，回前台采用和重开 V2 | 本机通过，未在公网复现相同的后台情形 |
 | E1、E2、E3 | 固定样例下用 Chrome 实际操作活动筛选、详情、看板、连续改版、放弃和恢复 | 模拟通过，需同一公开版本的指定业务交互证据 |
 | E4 | C 无实现，数独脚本由项目测试人员编写 | 未执行 |
 | E5、E7 | 本地竞态和浏览器测试覆盖端口冲突、重复启动、额度竞争、乱序刷新、回执丢失、关写、断网和存档失败 | 受控测试通过。真实费用仍需核对 |
-| E6 | [Actions](https://github.com/danielzhou/Dams/actions/runs/50219781821) 和独立冒烟确认前后端版本相同。公网 Chrome 限定访问 Pages 和指定 API | 公开入口、匿名会话和数独实测通过。其他业务样例单列 |
+| d100b97 · E6 | [Actions](https://github.com/danielzhou/Dams/actions/runs/50219781821) 和独立冒烟确认前后端版本相同。公网 Chrome 限定访问 Pages 和指定 API | 公开入口、匿名会话和数独实测通过。其他业务样例单列 |
 | E8 | 个人授权页有模拟测试。验收时开放模型数为 0 | 真实代转未开放，待供应商准入和独立验证 |
 
 本轮基础回归通过 75 个 Go 叶子用例、29 个 Web 用例和 4 个脚本测试。历史失败和复验按当时提交保留在 P6，部署成功与业务验收分开记录。
@@ -39,7 +40,7 @@
 | 1 · 免费回归 | `bash scripts/verify.sh --stage P5 --flow lite --feature project-versions --check integration` | 文档、预检、静态检查、单测、Chrome 集成均通过。固定数独含零余额、回执丢失及乱序刷新 |
 | 2 · 正式程序 | `bash scripts/check-delivery.sh` | 缺必要配置或端口占用时失败，账本未改。两档开关和旧身份恢复正常 |
 | 3 · 本机真实模型 | [配置 .env](ab-deployment.md#mac) 后 `bash scripts/restart.sh`，有费用授权时执行 `bash scripts/check-e2e.sh --local --confirm-cost` | 能填入正确数字。改为「晚间数独」，采用、重开、恢复后题面逐格一致 |
-| 4 · 发布与复验 | 本地通过后推送应用改动，核对两端 SHA，再按[公网数独复验](ab-deployment.md#公网数独复验)运行 P6 | 验证证据匹配应用提交。付费请求数、修复次数、首次失败和复验结论记入对应 testing.md |
+| 4 · 发布与复验 | 本地通过后在 main 顶端创建并推送新的稳定 Tag，核对两端 SHA，再按[公网数独复验](ab-deployment.md#公网数独复验)运行 P6 | 验证证据匹配应用提交。付费请求数、修复次数、首次失败和复验结论记入对应 testing.md |
 
 退出 3 表示有未执行项。失败先看日志并复跑原用例，连续重试三次仍失败时切换排查方法。真实调用受授权和预算限制，每次重跑都会重新计费。
 

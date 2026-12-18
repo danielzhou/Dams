@@ -221,3 +221,23 @@ P2 §11 要求人工测试部署。本轮没有获准的部署目标、对应提
 - 专项实测：`node logs/online-d100b97/projects.mjs` 退出 0。独立浏览器创建羽毛球、乒乓球、篮球记分牌，刷新后逐项重开。第四个项目须先选替换目标，取消时无生成请求。选一个项目改名到 V2，采用、刷新、重开，再次改名到 V3，采用后重开核对标题。三个项目分别剩 7、9、9 轮。创建 3 次、修改 2 次、挂载 5 次。见同目录 counts.json、projects.png 和 rounds.png。合计三批公网测试创建 5 次、修改 3 次、自动修复 0 次。实际金额未对账。
 - 结论摘要：本轮项目、轮数、版本下拉和 B-AC06 通过，数独主路径复验通过。风险：同一提示可能生成无解题面，记录为 D014。阻塞项：完整 MVP 和生产验收仍缺更多业务场景、个人渠道和主机恢复证据。待确认问题：无本次 Demo 新增事项。下一步建议：按已验收范围收尾，保留首次失败记录。通知渠道关闭，退出 3。
 - memory 归档状态：本阶段无新设计决策，无需更新。
+
+## v1.0.0 标签发布验收
+
+2026-12-18，北京时间。负责人指定这次直接调整发布方式，未另开需求或阶段。发布提交 [41db118](https://github.com/danielzhou/Dams/commit/41db118ec42558e88d50679e82563e8d59df2f62)。相对上一运行版本 d100b97，`src/` 仅变更模块说明，应用业务代码未改。
+
+| 检查 | 实际结果 |
+|---|---|
+| 本地 | `actionlint`、ShellCheck、`bash scripts/check-delivery.sh` 及 `bash scripts/verify.sh --check preflight --check lint --check test --check integration` 退出 0。临时仓库验证附注与轻量 Tag，拒绝非正式、缺失、过期与非 main 顶端的 Tag。见 logs/delivery-20261218T042705-sdVnEY、logs/verify-20261218T042711-06dec569/run.json |
+| 分支推送 | [main](https://github.com/danielzhou/Dams/actions/runs/50224915170) 首次通过。[dev](https://github.com/danielzhou/Dams/actions/runs/50224915912) 与[旧功能分支](https://github.com/danielzhou/Dams/actions/runs/50224915021) 首轮单测退出 1，原提交重跑均通过。三者 backend、pages、release 均跳过。GitHub 未上传首轮逐例报告，无法判定具体用例。独立本机 `bash scripts/test.sh` 复跑通过，见 logs/verify-20261218T043411-4db89d43/run.json |
+| 标签推送 | [v1.0.0 作业](https://github.com/danielzhou/Dams/actions/runs/50224944673) 首次通过 verify、backend、pages 和 release。Lighthouse 回执为目标 SHA，公开 API、CORS、Pages release.txt 与预期相符。检查 GitHub 默认分支和公开 README，最新正式 Release 的 PDF 与标签文件逐字节相同。主机原始启动日志未导出，脱敏作业记录在 logs/v1.0.0/actions.json |
+| 公网业务 | 按[手册](../../plans/ab-deployment.md#公网数独复验)使用数独配置，`bash scripts/verify.sh --check smoke --check e2e` 退出 0。冒烟 0.89 秒，E2E 17.49 秒。9×9 数独 30 个已知数，独立求解后填数成功。改名「晚间数独」采用 V2，刷新重开，版本下拉恢复 V1 后再重开。题面逐格一致。创建和修改各一次，无修复。见 logs/verify-20261218T044146-8d526971/run.json、e2e.log |
+
+本次没有重跑前版三个记分牌的付费专项。首版无解样例 D014 属于上一轮，仍需改进。标签发布成功不保证模型每次生成的业务结果都正确。
+
+### 文档化交接记录
+
+- 来源代理：测试验证。目标代理：发布记录维护人。输入文档：[运维手册](../../plans/ab-deployment.md)和本节证据。
+- 结论摘要：标签发布和公网数独验收通过。风险：分支首次失败缺逐例证据，后续补充脱敏失败摘要。阻塞项：无本轮发布阻塞。
+- 验证记录：见上表。人工确认：负责人要求直接发布 v1.0.0 并验收。待确认问题：无。下一步建议：保留标签，后续版本用新标签发布。
+- memory 归档状态：本阶段无新设计决策，无需更新。
